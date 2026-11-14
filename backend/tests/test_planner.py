@@ -3,15 +3,19 @@ from fastapi.testclient import TestClient
 
 from app import solver
 from app.main import app
+from app.models import PatientIn, VehicleIn
 from app.plan import Plan, PlanRoute, PlanStop
+from app.planner import prefilter
 from app.travel import StraightLineTravel, haversine_m
 
 client = TestClient(app)
 HOSPITAL = {"lat": 44.5435, "lon": 15.36214}
 
 
-def req(patients, vehicles=2):
-    return {"hospital": HOSPITAL, "vehicle_count": vehicles, "patients": patients}
+def req(patients, vehicles=None):
+    if vehicles is None:
+        vehicles = [{"type": "kombi"}, {"type": "kombi"}]
+    return {"hospital": HOSPITAL, "vehicles": vehicles, "patients": patients}
 
 
 def test_haversine_known_distance():
@@ -81,7 +85,7 @@ def test_no_eligible_patient_skips_solver(monkeypatch):
 def test_too_many_patients_for_vehicles_get_no_capacity():
     # 20 patients each ~65 min from the hospital cannot all fit one kombi in one day.
     patients = [{"id": i, "lat": 44.95, "lon": 15.9 + i * 0.001, "mobility": "walks"} for i in range(1, 21)]
-    body = client.post("/solve", json=req(patients, vehicles=1)).json()
+    body = client.post("/solve", json=req(patients, vehicles=[{"type": "kombi"}])).json()
     assert body["unserved"], "expected some unserved patients"
     assert {u["reason"] for u in body["unserved"]} <= {"no_capacity", "not_reachable"}
     assert len(body["served"]) + len(body["unserved"]) == 20
@@ -111,3 +115,54 @@ def test_no_solution_returns_500(monkeypatch):
     monkeypatch.setattr(solver, "solve", none)
     r = client.post("/solve", json=req([{"id": 1, "lat": 44.6, "lon": 15.3, "mobility": "walks"}]))
     assert r.status_code == 500 and r.json() == {"detail": "no_solution"}
+
+
+def test_prefilter_wheelchair_with_kombi_wc():
+    patients = [PatientIn(id=1, lat=44.6, lon=15.3, mobility="wheelchair")]
+    dur = [[0, 600], [600, 0]]
+    prefiltered, eligible = prefilter(patients, dur, [VehicleIn(type="kombi_wc")])
+    assert 1 not in prefiltered
+    assert eligible == [0]
+
+
+def test_prefilter_wheelchair_with_only_kombi():
+    patients = [PatientIn(id=1, lat=44.6, lon=15.3, mobility="wheelchair")]
+    dur = [[0, 600], [600, 0]]
+    prefiltered, eligible = prefilter(patients, dur, [VehicleIn(type="kombi")])
+    assert prefiltered.get(1) == "no_wheelchair_vehicle"
+    assert eligible == []
+
+
+def test_prefilter_stretcher_with_sanitet():
+    patients = [PatientIn(id=1, lat=44.6, lon=15.3, mobility="stretcher")]
+    dur = [[0, 600], [600, 0]]
+    prefiltered, eligible = prefilter(patients, dur, [VehicleIn(type="sanitet")])
+    assert 1 not in prefiltered
+    assert eligible == [0]
+
+
+def test_prefilter_stretcher_with_only_kombi():
+    patients = [PatientIn(id=1, lat=44.6, lon=15.3, mobility="stretcher")]
+    dur = [[0, 600], [600, 0]]
+    prefiltered, eligible = prefilter(patients, dur, [VehicleIn(type="kombi")])
+    assert prefiltered.get(1) == "no_stretcher_vehicle"
+    assert eligible == []
+
+
+def test_prefilter_wheelchair_reaches_solver_when_kombi_wc_present(monkeypatch):
+    called = []
+
+    def fake_solve(patient_ids, *a, **k):
+        called.extend(patient_ids)
+        return Plan()
+
+    monkeypatch.setattr(solver, "solve", fake_solve)
+    client.post(
+        "/solve",
+        json=req(
+            [{"id": 1, "lat": 44.6, "lon": 15.3, "mobility": "wheelchair"}],
+            vehicles=[{"type": "kombi_wc"}],
+        ),
+    )
+    assert called == [1]
+

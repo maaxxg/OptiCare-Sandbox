@@ -3,7 +3,16 @@
 import logging
 
 from app import config, solver
-from app.models import Route, Served, SolveRequest, SolveResponse, Stop, Unserved
+from app.models import (
+    PatientIn,
+    Route,
+    Served,
+    SolveRequest,
+    SolveResponse,
+    Stop,
+    Unserved,
+    VehicleIn,
+)
 from app.plan import Plan
 from app.travel import StraightLineTravel, TravelProvider
 from app.verify import verify
@@ -25,22 +34,22 @@ def _minutes(seconds: int) -> int:
     return round(seconds / 60)
 
 
-def run(request: SolveRequest, travel: TravelProvider | None = None) -> SolveResponse:
-    travel = travel or get_travel()
-    patients = request.patients
-    # Matrix index: 0 is the hospital, i + 1 is request patient i.
-    points = [(request.hospital.lat, request.hospital.lon)] + [(p.lat, p.lon) for p in patients]
-    tm = travel.matrix(points)
-    dur = tm.durations_s
+def prefilter(
+    patients: list[PatientIn],
+    dur: list[list[int]],
+    vehicles: list[VehicleIn],
+) -> tuple[dict[int, str], list[int]]:
+    vehicle_types = [config.VEHICLE_TYPE[v.type] for v in vehicles]
+    has_wheelchair = any(vt.wheelchair >= 1 for vt in vehicle_types)
+    has_stretcher = any(vt.stretcher >= 1 for vt in vehicle_types)
 
-    # Pre-filter: no wheelchair or stretcher places in the S2 kombi; unreachable patients.
     prefiltered: dict[int, str] = {}
     eligible: list[int] = []  # positions in `patients`
     for i, p in enumerate(patients):
         direct = dur[i + 1][0]
-        if p.mobility == "wheelchair":
+        if p.mobility == "wheelchair" and not has_wheelchair:
             prefiltered[p.id] = "no_wheelchair_vehicle"
-        elif p.mobility == "stretcher":
+        elif p.mobility == "stretcher" and not has_stretcher:
             prefiltered[p.id] = "no_stretcher_vehicle"
         elif (
             direct > config.MAX_RIDE_MIN * 60
@@ -50,6 +59,21 @@ def run(request: SolveRequest, travel: TravelProvider | None = None) -> SolveRes
             prefiltered[p.id] = "not_reachable"
         else:
             eligible.append(i)
+    return prefiltered, eligible
+
+
+def run(request: SolveRequest, travel: TravelProvider | None = None) -> SolveResponse:
+    travel = travel or get_travel()
+    patients = request.patients
+    # Matrix index: 0 is the hospital, i + 1 is request patient i.
+    points = [(request.hospital.lat, request.hospital.lon)] + [(p.lat, p.lon) for p in patients]
+    tm = travel.matrix(points)
+    dur = tm.durations_s
+
+    vehicle_types = [config.VEHICLE_TYPE[v.type] for v in request.vehicles]
+    vehicle_seats = [vt.seats for vt in vehicle_types]
+
+    prefiltered, eligible = prefilter(patients, dur, request.vehicles)
 
     if eligible:
         plan = solver.solve(
@@ -57,7 +81,8 @@ def run(request: SolveRequest, travel: TravelProvider | None = None) -> SolveRes
             [i + 1 for i in eligible],
             dur,
             tm.distances_m,
-            request.vehicle_count,
+            len(request.vehicles),
+            vehicle_seats=vehicle_seats,
         )
     else:
         plan = Plan()

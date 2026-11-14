@@ -99,7 +99,11 @@ Preset scenarios load in one click (for example "Običan utorak", "Premalo vozil
 - lives alone (raises the level of help)
 - has a car, and if so whether they would take others and how many seats
 
-**Vehicle catalogue (initial proposal, confirm with the user):** sanitetsko vozilo, kombi Crvenog križa, općinski kombi, osobni auto volontera. Patients with a car who agree to take others become extra vehicles.
+**Vehicle catalogue (S3):**
+- `kombi`: Kombi (8 sjedala) — 8 regular seats, 0 wheelchair, 0 stretcher
+- `kombi_wc`: Kombi s rampom (6+1) — 6 regular seats, 1 wheelchair, 0 stretcher
+- `sanitet`: Sanitetsko vozilo — 1 regular seat, 0 wheelchair, 1 stretcher
+Patients with a car who agree to take others become extra vehicles (deferred).
 
 **Hospital:** opening hours, appointments per hour, and visit durations per visit type.
 

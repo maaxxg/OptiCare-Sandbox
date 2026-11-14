@@ -10,7 +10,7 @@ Last updated: 2026-11-14
 | --- | --- | --- | --- |
 | S1 | Map, county border, hospital, add patients by click | Done | `s1-karta-i-pacijenti/001`–`004` |
 | S2 | Solver (one vehicle type, straight-line), routes on the map | Done | `s2-rjesavac-i-rute/001`–`003` |
-| S3 | Vehicle catalogue, mobility rules, hospital capacity | Not started | — |
+| S3 | Vehicle catalogue, mobility rules, hospital capacity | Briefs ready | `s3-katalog-i-kapaciteti/001`–`003` |
 | S4 | Real road travel times (OpenRouteService), fallback kept | Not started | — |
 | S5 | Timeline, unserved list, three headline numbers, compare with previous | Not started | — |
 | S6 | Random patients, preset scenarios | Not started | — |

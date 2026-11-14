@@ -9,7 +9,7 @@ client = TestClient(app)
 
 VALID = {
     "hospital": {"lat": 44.5435, "lon": 15.36214},
-    "vehicle_count": 2,
+    "vehicles": [{"type": "kombi"}, {"type": "kombi"}],
     "patients": [{"id": 1, "lat": 44.71, "lon": 15.17, "mobility": "walks", "day": 0}],
 }
 
@@ -57,9 +57,20 @@ def test_empty_patient_list():
     assert post(lambda b: b.update(patients=[])).status_code == 422
 
 
-@pytest.mark.parametrize("count", [0, 11])
-def test_vehicle_count_out_of_range(count):
-    assert post(lambda b: b.update(vehicle_count=count)).status_code == 422
+def test_unknown_vehicle_type():
+    assert post(lambda b: b.update(vehicles=[{"type": "submarine"}])).status_code == 422
+
+
+def test_empty_vehicle_list():
+    assert post(lambda b: b.update(vehicles=[])).status_code == 422
+
+
+def test_too_many_vehicles():
+    assert post(lambda b: b.update(vehicles=[{"type": "kombi"}] * 11)).status_code == 422
+
+
+def test_old_vehicle_count_field_rejected():
+    assert post(lambda b: b.update(vehicle_count=2)).status_code == 422
 
 
 def test_duplicate_patient_ids():

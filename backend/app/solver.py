@@ -16,6 +16,7 @@ def solve(
     durations_s: list[list[int]],
     distances_m: list[list[int]],
     vehicle_count: int,
+    vehicle_seats: list[int] | None = None,
     time_limit_s: float | None = None,
 ) -> Plan:
     """Plan routes for the given (already eligible) patients.
@@ -51,8 +52,9 @@ def solve(
         return 1 if is_pickup(node) else (-1 if node > 0 else 0)
 
     demand_cb = routing.RegisterUnaryTransitCallback(demand)
+    seats = vehicle_seats if vehicle_seats is not None else [config.VEHICLE_SEATS] * vehicle_count
     routing.AddDimensionWithVehicleCapacity(
-        demand_cb, 0, [config.VEHICLE_SEATS] * vehicle_count, True, "seats"
+        demand_cb, 0, seats, True, "seats"
     )
 
     def transit(a: int, b: int) -> int:

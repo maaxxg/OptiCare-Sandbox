@@ -3,7 +3,7 @@ Field names are snake_case, times are minutes since midnight, distances are metr
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app import config
 
@@ -30,9 +30,20 @@ class PatientIn(_Strict):
     day: int = Field(default=0, ge=0)  # ignored in S2
 
 
+class VehicleIn(_Strict):
+    type: str
+
+    @field_validator("type")
+    @classmethod
+    def _validate_type(cls, v: str) -> str:
+        if v not in config.VEHICLE_TYPE:
+            raise ValueError(f"unknown vehicle type: {v}")
+        return v
+
+
 class SolveRequest(_Strict):
     hospital: Point
-    vehicle_count: int = Field(ge=1, le=config.MAX_VEHICLES)
+    vehicles: list[VehicleIn] = Field(min_length=1, max_length=config.MAX_VEHICLES)
     patients: list[PatientIn] = Field(min_length=1, max_length=config.MAX_PATIENTS)
 
     @model_validator(mode="after")
