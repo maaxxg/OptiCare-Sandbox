@@ -1,0 +1,113 @@
+import type { Mobility, Patient } from './patients.svelte';
+
+export const MAX_PATIENTS = 50;
+export const MAX_VEHICLES = 10;
+const TIMEOUT_MS = 20_000;
+
+// Mirrors backend/app/models.py. Times are minutes since midnight.
+export type UnservedReason =
+	| 'no_wheelchair_vehicle'
+	| 'no_stretcher_vehicle'
+	| 'not_reachable'
+	| 'no_capacity';
+
+export type Stop = {
+	kind: 'start' | 'pickup' | 'dropoff' | 'end';
+	patient_id: number | null;
+	lat: number;
+	lon: number;
+	time: number;
+};
+export type Route = { vehicle: number; stops: Stop[] };
+export type Served = { patient_id: number; vehicle: number; pickup_time: number; arrival_time: number };
+export type Unserved = { patient_id: number; reason: string };
+export type SolveResponse = {
+	travel_time_source: 'straight_line' | 'road';
+	routes: Route[];
+	served: Served[];
+	unserved: Unserved[];
+};
+
+export type ErrorKey = 'unavailable' | 'timeout' | 'invalid' | 'verification' | 'failed';
+
+export class SolveError extends Error {
+	constructor(public key: ErrorKey) {
+		super(key);
+	}
+}
+
+type Hospital = { lat: number; lon: number };
+export type SolveRequest = {
+	hospital: { lat: number; lon: number };
+	vehicle_count: number;
+	patients: { id: number; lat: number; lon: number; mobility: Mobility; day: number }[];
+};
+
+const API_URL = import.meta.env.VITE_API_URL ?? '/api';
+
+/** Every patient must appear exactly once in served + unserved. */
+function coversAll(res: SolveResponse, ids: number[]): boolean {
+	const seen = [...res.served.map((s) => s.patient_id), ...res.unserved.map((u) => u.patient_id)];
+	return seen.length === ids.length && new Set(seen).size === ids.length && ids.every((id) => seen.includes(id));
+}
+
+/**
+ * Calls POST /solve. Throws SolveError with a key; never exposes the response body.
+ * `signal` lets the caller cancel (a cancel is rethrown as AbortError, a timeout is a SolveError).
+ */
+export async function requestSolve(
+	hospital: Hospital,
+	vehicleCount: number,
+	patients: Patient[],
+	signal: AbortSignal
+): Promise<SolveResponse> {
+	// Explicit fields only: the backend rejects unknown ones (e.g. label).
+	const body: SolveRequest = {
+		hospital: { lat: hospital.lat, lon: hospital.lon },
+		vehicle_count: vehicleCount,
+		patients: patients.map((p) => ({
+			id: p.id,
+			lat: p.lat,
+			lon: p.lon,
+			mobility: p.mobility,
+			day: p.day
+		}))
+	};
+
+	const timeout = new AbortController();
+	const timer = setTimeout(() => timeout.abort(), TIMEOUT_MS);
+	let res: Response;
+	try {
+		res = await fetch(`${API_URL}/solve`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(body),
+			signal: AbortSignal.any([signal, timeout.signal])
+		});
+		if (res.status === 200) {
+			const data = (await res.json()) as SolveResponse;
+			if (!Array.isArray(data?.served) || !Array.isArray(data?.unserved) || !Array.isArray(data?.routes)) {
+				throw new SolveError('failed');
+			}
+			if (!coversAll(data, body.patients.map((p) => p.id))) throw new SolveError('failed');
+			return data;
+		}
+	} catch (e) {
+		if (e instanceof SolveError) throw e;
+		if (signal.aborted) throw e; // cancelled by the caller
+		if (timeout.signal.aborted) throw new SolveError('timeout');
+		if (e instanceof TypeError) throw new SolveError('unavailable');
+		throw new SolveError('failed');
+	} finally {
+		clearTimeout(timer);
+	}
+
+	// A dev proxy or gateway answers 502/503/504 when the backend is not running.
+	if (res.status === 502 || res.status === 503 || res.status === 504) throw new SolveError('unavailable');
+	if (res.status === 422) throw new SolveError('invalid');
+	if (res.status === 500) {
+		const detail = await res.json().then((j) => j?.detail).catch(() => null);
+		if (detail === 'plan_verification_failed') throw new SolveError('verification');
+	}
+	throw new SolveError('failed');
+}
