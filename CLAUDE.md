@@ -133,6 +133,8 @@ Build in this order; after each step there must be something that can be shown. 
 
 Do not start a step before the previous one works end to end. Do not build S8 unless the user asks.
 
+Current status, user decisions and deferred items are tracked in `misc/coding-team/PROGRESS.md`. Update it whenever a task is approved or a decision is made.
+
 ## Open questions
 
 - OpenRouteService free-tier limits (matrix size, requests per minute and per day); they set the cap on patients per scenario.
