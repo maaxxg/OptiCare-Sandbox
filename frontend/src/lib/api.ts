@@ -2,7 +2,13 @@ import type { Mobility, Patient } from './patients.svelte';
 
 export const MAX_PATIENTS = 50;
 export const MAX_VEHICLES = 10;
-const TIMEOUT_MS = 20_000;
+export const OPEN_HOUR_MIN = 6;
+export const OPEN_HOUR_MAX = 11;
+export const CLOSE_HOUR_MIN = 13;
+export const CLOSE_HOUR_MAX = 20;
+export const SLOTS_PER_HOUR_MIN = 1;
+export const SLOTS_PER_HOUR_MAX = 20;
+const TIMEOUT_MS = 30_000;
 
 export const VEHICLE_CATALOGUE = [
 	{ key: 'kombi', label: 'Kombi (8 sjedala)', seats: 8, wheelchair: 0, stretcher: 0 },
@@ -17,12 +23,27 @@ export const VEHICLE_LABEL: Record<string, string> = Object.fromEntries(
 	VEHICLE_CATALOGUE.map((v) => [v.key, v.label])
 );
 
+export const DEPARTMENTS = [
+	{ key: 'interna', label: 'Interna medicina', durationMin: 30 },
+	{ key: 'kirurgija', label: 'Kirurgija', durationMin: 30 },
+	{ key: 'neurologija', label: 'Neurologija', durationMin: 45 },
+	{ key: 'radiologija', label: 'Radiologija', durationMin: 20 },
+	{ key: 'fizikalna', label: 'Fizikalna medicina i rehabilitacija', durationMin: 60 },
+	{ key: 'dijaliza', label: 'Dijaliza', durationMin: 240 }
+] as const;
+
+export type DepartmentKey = (typeof DEPARTMENTS)[number]['key'];
+export type TimeWindow = 'any' | 'morning' | 'afternoon';
+
 // Mirrors backend/app/models.py. Times are minutes since midnight.
 export type UnservedReason =
 	| 'no_wheelchair_vehicle'
 	| 'no_stretcher_vehicle'
 	| 'not_reachable'
-	| 'no_capacity';
+	| 'no_capacity'
+	| 'no_road'
+	| 'no_time_slot'
+	| 'no_slot';
 
 export type Stop = {
 	kind: 'start' | 'pickup' | 'dropoff' | 'end';
@@ -30,8 +51,14 @@ export type Stop = {
 	lat: number;
 	lon: number;
 	time: number;
+	road_point?: [number, number] | null;
 };
-export type Route = { vehicle: number; stops: Stop[] };
+export type Route = {
+	vehicle: number;
+	driver_patient_id?: number | null;
+	stops: Stop[];
+	geometry?: [number, number][] | null;
+};
 export type Served = { patient_id: number; vehicle: number; pickup_time: number; arrival_time: number };
 export type Unserved = { patient_id: number; reason: string };
 export type SolveResponse = {
@@ -49,11 +76,29 @@ export class SolveError extends Error {
 	}
 }
 
-type Hospital = { lat: number; lon: number };
+export type Hospital = {
+	lat: number;
+	lon: number;
+	open_hour: number;
+	close_hour: number;
+	slots_per_hour: number;
+};
 export type SolveRequest = {
-	hospital: { lat: number; lon: number };
+	hospital: Hospital;
 	vehicles: { type: string }[];
-	patients: { id: number; lat: number; lon: number; mobility: Mobility; day: number }[];
+	patients: {
+		id: number;
+		lat: number;
+		lon: number;
+		mobility: Mobility;
+		department: DepartmentKey;
+		time_window: TimeWindow;
+		lives_alone: boolean;
+		own_car: boolean;
+		takes_others: boolean;
+		offered_seats: number;
+		day: number;
+	}[];
 };
 
 const API_URL = import.meta.env.VITE_API_URL ?? '/api';
@@ -76,13 +121,25 @@ export async function requestSolve(
 ): Promise<SolveResponse> {
 	// Explicit fields only: the backend rejects unknown ones (e.g. label).
 	const body: SolveRequest = {
-		hospital: { lat: hospital.lat, lon: hospital.lon },
+		hospital: {
+			lat: hospital.lat,
+			lon: hospital.lon,
+			open_hour: hospital.open_hour,
+			close_hour: hospital.close_hour,
+			slots_per_hour: hospital.slots_per_hour
+		},
 		vehicles: vehicles.map((v) => ({ type: v.type })),
 		patients: patients.map((p) => ({
 			id: p.id,
 			lat: p.lat,
 			lon: p.lon,
 			mobility: p.mobility,
+			department: p.department,
+			time_window: p.timeWindow,
+			lives_alone: p.livesAlone,
+			own_car: p.ownCar,
+			takes_others: p.takesOthers,
+			offered_seats: p.offeredSeats,
 			day: p.day
 		}))
 	};

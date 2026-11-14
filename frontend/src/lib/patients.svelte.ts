@@ -1,5 +1,5 @@
 import { clearPlan } from './plan.svelte';
-import { MAX_PATIENTS } from './api';
+import { MAX_PATIENTS, type DepartmentKey, type TimeWindow } from './api';
 
 export type Mobility = 'walks' | 'cane' | 'wheelchair' | 'stretcher';
 
@@ -9,6 +9,12 @@ export type Patient = {
 	lat: number;
 	lon: number;
 	mobility: Mobility;
+	department: DepartmentKey;
+	timeWindow: TimeWindow;
+	livesAlone: boolean;
+	ownCar: boolean;
+	takesOthers: boolean;
+	offeredSeats: number;
 	day: number;
 };
 
@@ -20,6 +26,12 @@ export const MOBILITY: Record<Mobility, { label: string; color: string }> = {
 };
 
 export const MOBILITY_ORDER: Mobility[] = ['walks', 'cane', 'wheelchair', 'stretcher'];
+
+export const TIME_WINDOWS: { key: TimeWindow; label: string }[] = [
+	{ key: 'any', label: 'Bilo kada' },
+	{ key: 'morning', label: 'Prijepodne' },
+	{ key: 'afternoon', label: 'Poslijepodne' }
+];
 
 export const patients: Patient[] = $state([]);
 
@@ -38,6 +50,12 @@ export function addPatient(lat: number, lon: number): Patient | null {
 		lat,
 		lon,
 		mobility: 'walks',
+		department: 'interna',
+		timeWindow: 'any',
+		livesAlone: false,
+		ownCar: false,
+		takesOthers: false,
+		offeredSeats: 0,
 		day: 0
 	});
 	return patients[patients.length - 1];
@@ -47,6 +65,66 @@ export function setMobility(id: number, mobility: Mobility) {
 	const p = patients.find((x) => x.id === id);
 	if (p && p.mobility !== mobility) {
 		p.mobility = mobility;
+		if (mobility !== 'walks' && mobility !== 'cane') {
+			p.takesOthers = false;
+			p.offeredSeats = 0;
+		}
+		clearPlan();
+	}
+}
+
+export function setDepartment(id: number, department: DepartmentKey) {
+	const p = patients.find((x) => x.id === id);
+	if (p && p.department !== department) {
+		p.department = department;
+		clearPlan();
+	}
+}
+
+export function setTimeWindow(id: number, timeWindow: TimeWindow) {
+	const p = patients.find((x) => x.id === id);
+	if (p && p.timeWindow !== timeWindow) {
+		p.timeWindow = timeWindow;
+		clearPlan();
+	}
+}
+
+export function setLivesAlone(id: number, livesAlone: boolean) {
+	const p = patients.find((x) => x.id === id);
+	if (p && p.livesAlone !== livesAlone) {
+		p.livesAlone = livesAlone;
+		clearPlan();
+	}
+}
+
+export function setOwnCar(id: number, ownCar: boolean) {
+	const p = patients.find((x) => x.id === id);
+	if (p && p.ownCar !== ownCar) {
+		p.ownCar = ownCar;
+		if (!ownCar) {
+			p.takesOthers = false;
+			p.offeredSeats = 0;
+		}
+		clearPlan();
+	}
+}
+
+export function setTakesOthers(id: number, takesOthers: boolean) {
+	const p = patients.find((x) => x.id === id);
+	if (p && p.takesOthers !== takesOthers) {
+		if (takesOthers && (!p.ownCar || (p.mobility !== 'walks' && p.mobility !== 'cane'))) return;
+		p.takesOthers = takesOthers;
+		p.offeredSeats = takesOthers ? 2 : 0;
+		clearPlan();
+	}
+}
+
+export function setOfferedSeats(id: number, seats: number) {
+	const p = patients.find((x) => x.id === id);
+	if (!p || !p.takesOthers) return;
+	const next = Math.min(4, Math.max(1, Math.trunc(seats)));
+	if (p.offeredSeats !== next) {
+		p.offeredSeats = next;
 		clearPlan();
 	}
 }

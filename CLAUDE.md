@@ -65,6 +65,7 @@ Frontend (run from `frontend/`):
 Backend (run from `backend/`; prerequisite: `brew install uv`):
 
 - `uv sync` installs dependencies.
+- Setup (optional): copy `backend/.env.example` to `backend/.env` and set `ORS_API_KEY` (without it, the sandbox uses straight-line estimates).
 - `uv run fastapi dev app/main.py` starts the API on port 8000 (`GET /health`, `POST /solve`).
 - `uv run pytest` runs the tests.
 
@@ -94,18 +95,18 @@ Preset scenarios load in one click (for example "Običan utorak", "Premalo vozil
 
 - location (from the map click or a settlement)
 - mobility: walks, cane, wheelchair, stretcher
-- urgency or time window within the day
-- visit type, which sets the visit duration
-- lives alone (raises the level of help)
+- time window (`any`, `morning` ≤ 12:00, `afternoon` ≥ 12:00)
+- department (`department`), which sets the visit duration and latest arrival (`close − duration`): `interna` (30 min), `kirurgija` (30 min), `neurologija` (45 min), `radiologija` (20 min), `fizikalna` (60 min), `dijaliza` (240 min)
+- lives alone (`lives_alone`): boarding takes 10 min instead of 5 min
 - has a car, and if so whether they would take others and how many seats
 
 **Vehicle catalogue (S3):**
 - `kombi`: Kombi (8 sjedala) — 8 regular seats, 0 wheelchair, 0 stretcher
 - `kombi_wc`: Kombi s rampom (6+1) — 6 regular seats, 1 wheelchair, 0 stretcher
 - `sanitet`: Sanitetsko vozilo — 1 regular seat, 0 wheelchair, 1 stretcher
-Patients with a car who agree to take others become extra vehicles (deferred).
+Patients with a car who agree to take others become extra vehicles (one trip to the hospital, up to 4 offered seats, `walks` and `cane` passengers only); own-car patients still use a hospital appointment slot.
 
-**Hospital:** opening hours, appointments per hour, and visit durations per visit type.
+**Hospital:** opening hour (`open_hour`, 6–11, default 7), closing hour (`close_hour`, 13–20, default 15), appointments per hour (`slots_per_hour`, 1–20, default 8), and visit durations per visit type. Vehicle operating window is derived from hospital hours: `vehicle_start = open_hour - 1 h`, `vehicle_end = close_hour`.
 
 Vehicles start and end at the hospital in the first version; bases at other locations are an open question.
 
@@ -115,7 +116,7 @@ Vehicles start and end at the hospital in the first version; bases at other loca
 2. **No real personal data.** Patients have no real names; random patients use invented labels.
 3. **No patient disappears silently.** Every patient is either in the plan or in the unserved list with a reason the visitor understands.
 4. **Solver output is verified** against the hard constraints (seats, wheelchair and stretcher places, appointment capacity, time windows, maximum ride time) before it is shown. An invalid plan is never displayed as valid.
-5. **Mobility is respected.** Wheelchair and stretcher patients only ride in vehicles with a matching place. Patients who are not independently mobile never ride with a patient-driver.
+5. **Mobility is respected.** Wheelchair and stretcher patients only ride in vehicles with a matching place. Patients who are not independently mobile (i.e. anything other than `walks` or `cane`, user decision 2026-11-14) never ride with a patient-driver.
 6. **Numbers are real.** Every number on the page comes from the actual solution and inputs. No made-up savings or percentages.
 7. **No false AI claims.** The page may call this "AI planiranje"; it must not say the system learns, predicts or uses data it does not use.
 8. **External calls go through adapters.** If OpenRouteService fails or is over its limit, the backend falls back to straight-line estimates and the page says so. The OpenRouteService key never reaches the frontend.
@@ -141,9 +142,9 @@ Current status, user decisions and deferred items are tracked in `misc/coding-te
 
 ## Open questions
 
-- OpenRouteService free-tier limits (matrix size, requests per minute and per day); they set the cap on patients per scenario.
+- OpenRouteService free-tier limits: decided. Matrix V2 allows 3 500 pairs per request, 40 requests/min, and 500 requests/day, which is why the patient cap stays at 50 (51 points = 2 601 pairs). Directions GeoJSON is also used to draw routes along roads (up to 10 calls per solve; documented limits 40 requests/min, 2 000 requests/day, max 50 waypoints per request). The user confirmed these limits are acceptable because the public sandbox is hosted for one day (the hackathon), so the daily quota is enough.
 - Hosting provider for the backend and the static frontend.
-  When hosting is decided, also: replace `fastapi dev` with a production run command; rate-limit `/solve` (each call uses about 5 s of CPU); set a request body size limit; restrict the CARTO key to the production domain and set `VITE_CARTO_KEY` at build time.
+  When hosting is decided, also: replace `fastapi dev` with a production run command; rate-limit `/solve` (each call uses up to 10 s of CPU); set a request body size limit; restrict the CARTO key to the production domain and set `VITE_CARTO_KEY` at build time.
 - County border: decided. Source is OpenStreetMap (ODbL), relation 226465 clipped to land, stored in `data/lika-granica.geojson` (see `data/README.md`). Mainland only: islands (including the Novalja part of Pag) are excluded by the user's decision.
 - Hospital location: decided. Opća bolnica Gospić from OSM (way 1266766673) in `data/bolnica.json`, confirmed by the user on the map (2026-11-14).
 - Whether vehicles should start from the five sanitetski bases (Gospić, Otočac, Senj, Korenica, Novalja) instead of the hospital.

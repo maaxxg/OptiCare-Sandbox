@@ -1,9 +1,22 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException
 
-from app import planner, solver
+from app import config, planner, solver
 from app.models import SolveRequest, SolveResponse
 
-app = FastAPI(title="OptiCare sandbox")
+log = logging.getLogger("opticare.main")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if not config.ORS_API_KEY:
+        log.info("ORS_API_KEY is not set; using straight-line travel estimates")
+    yield
+
+
+app = FastAPI(title="OptiCare sandbox", lifespan=lifespan)
 
 
 @app.get("/health")

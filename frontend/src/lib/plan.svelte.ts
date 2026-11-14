@@ -3,6 +3,12 @@ import {
 	requestSolve,
 	SolveError,
 	MAX_VEHICLES,
+	OPEN_HOUR_MIN,
+	OPEN_HOUR_MAX,
+	CLOSE_HOUR_MIN,
+	CLOSE_HOUR_MAX,
+	SLOTS_PER_HOUR_MIN,
+	SLOTS_PER_HOUR_MAX,
 	VEHICLE_CATALOGUE,
 	type ErrorKey,
 	type SolveResponse,
@@ -34,6 +40,12 @@ export const plan: {
 	errorKey?: ErrorKey;
 } = $state({ status: 'idle' });
 
+export const hospitalCapacity = $state({
+	open_hour: 7,
+	close_hour: 15,
+	slots_per_hour: 8
+});
+
 export const fleet: Record<string, number> = $state(
 	Object.fromEntries(VEHICLE_CATALOGUE.map((v) => [v.key, v.key === 'kombi' ? 2 : 0]))
 );
@@ -52,6 +64,27 @@ export function clearPlan() {
 	plan.result = undefined;
 	plan.vehicles = undefined;
 	plan.errorKey = undefined;
+}
+
+export function setOpenHour(hour: number) {
+	const next = Math.min(OPEN_HOUR_MAX, Math.max(OPEN_HOUR_MIN, Math.trunc(hour)));
+	if (next === hospitalCapacity.open_hour) return;
+	hospitalCapacity.open_hour = next;
+	clearPlan();
+}
+
+export function setCloseHour(hour: number) {
+	const next = Math.min(CLOSE_HOUR_MAX, Math.max(CLOSE_HOUR_MIN, Math.trunc(hour)));
+	if (next === hospitalCapacity.close_hour) return;
+	hospitalCapacity.close_hour = next;
+	clearPlan();
+}
+
+export function setSlotsPerHour(n: number) {
+	const next = Math.min(SLOTS_PER_HOUR_MAX, Math.max(SLOTS_PER_HOUR_MIN, Math.trunc(n)));
+	if (next === hospitalCapacity.slots_per_hour) return;
+	hospitalCapacity.slots_per_hour = next;
+	clearPlan();
 }
 
 export function setFleetCount(key: string, n: number) {
@@ -82,7 +115,12 @@ export async function runPlan(patients: Patient[]) {
 	plan.status = 'loading';
 	const sentVehicles = buildVehiclesPayload();
 	try {
-		const result = await requestSolve(bolnica, sentVehicles, patients, mine.signal);
+		const result = await requestSolve(
+			{ ...bolnica, ...hospitalCapacity },
+			sentVehicles,
+			patients,
+			mine.signal
+		);
 		if (controller !== mine) return;
 		plan.result = result;
 		plan.vehicles = sentVehicles;

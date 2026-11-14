@@ -3,11 +3,14 @@
 	import type * as Leaflet from 'leaflet';
 	import 'leaflet/dist/leaflet.css';
 	import { granica, bolnica } from './data';
-	import { isInside } from './geo';
+	import { haversineM, isInside } from './geo';
 	import { patients, ui, addPatient, MOBILITY } from './patients.svelte';
 	import { plan, vehicleColor } from './plan.svelte';
 	import { PATIENT_CAP_TEXT } from './texts';
 	import PatientCard from './PatientCard.svelte';
+
+	const ORS_ATTRIBUTION =
+		'© <a href="https://openrouteservice.org">openrouteservice.org</a> by HeiGIT';
 
 	let container: HTMLDivElement;
 	let L: typeof Leaflet | undefined;
@@ -17,6 +20,8 @@
 	let messageTimer: ReturnType<typeof setTimeout> | undefined;
 	const markers = new Map<number, Leaflet.CircleMarker>();
 	let routeLayer: Leaflet.LayerGroup | undefined;
+	let attributionControl: Leaflet.Control.Attribution | undefined;
+	let hasOrsAttribution = false;
 
 	function showMessage(text: string) {
 		message = text;
@@ -82,16 +87,65 @@
 		routeLayer.clearLayers();
 		if (plan.status !== 'done' || !plan.result) return;
 		for (const r of plan.result.routes) {
-			L.polyline(
-				r.stops.map((s) => [s.lat, s.lon] as [number, number]),
-				{
-					color: vehicleColor(r.vehicle),
-					weight: 4,
-					opacity: 0.85,
-					interactive: false,
-					pane: 'routes'
+			const hasGeometry = !!(r.geometry && r.geometry.length >= 2);
+			const latlngs: [number, number][] = hasGeometry
+				? r.geometry!
+				: r.stops.map((s) => (s.road_point ?? [s.lat, s.lon]) as [number, number]);
+			const isDriver = r.driver_patient_id != null;
+			const isSelfOnly = isDriver && r.stops.filter((s) => s.kind === 'pickup').length === 1;
+			const dashArray = !hasGeometry
+				? '6, 8'
+				: isDriver
+					? isSelfOnly
+						? '4 6'
+						: '8 6'
+					: undefined;
+			const color = vehicleColor(r.vehicle);
+			L.polyline(latlngs, {
+				color,
+				weight: isSelfOnly ? 2.5 : 4,
+				opacity: 0.85,
+				dashArray,
+				interactive: false,
+				pane: 'routes'
+			}).addTo(routeLayer);
+
+			for (const s of r.stops) {
+				if (s.kind === 'pickup' && s.road_point) {
+					const distM = Math.round(haversineM(s.road_point, [s.lat, s.lon]));
+					L.polyline([s.road_point, [s.lat, s.lon]], {
+						color,
+						weight: 3,
+						opacity: 0.85,
+						dashArray: '6, 8',
+						interactive: false,
+						pane: 'routes'
+					}).addTo(routeLayer);
+					L.circleMarker(s.road_point, {
+						radius: 4,
+						color: '#fff',
+						weight: 1.5,
+						fillColor: color,
+						fillOpacity: 1,
+						pane: 'markers'
+					})
+						.bindTooltip(`Najbliža cesta (~${distM} m do pacijenta)`)
+						.addTo(routeLayer);
 				}
-			).addTo(routeLayer);
+			}
+		}
+	});
+
+	// Show ORS attribution only when the active plan uses road travel times.
+	$effect(() => {
+		if (!ready || !attributionControl) return;
+		const show = plan.status === 'done' && plan.result?.travel_time_source === 'road';
+		if (show && !hasOrsAttribution) {
+			attributionControl.addAttribution(ORS_ATTRIBUTION);
+			hasOrsAttribution = true;
+		} else if (!show && hasOrsAttribution) {
+			attributionControl.removeAttribution(ORS_ATTRIBUTION);
+			hasOrsAttribution = false;
 		}
 	});
 
@@ -109,7 +163,7 @@
 
 			L.control.zoom({ zoomInTitle: 'Povećaj', zoomOutTitle: 'Smanji' }).addTo(map);
 
-			L.control
+			attributionControl = L.control
 				.attribution({ prefix: '<a href="https://leafletjs.com">Leaflet</a>' })
 				.addTo(map);
 
@@ -172,6 +226,8 @@
 			clearTimeout(messageTimer);
 			markers.clear();
 			routeLayer = undefined;
+			attributionControl = undefined;
+			hasOrsAttribution = false;
 			map?.remove();
 			map = undefined;
 			ready = false;

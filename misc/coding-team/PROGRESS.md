@@ -10,14 +10,14 @@ Last updated: 2026-11-14
 | --- | --- | --- | --- |
 | S1 | Map, county border, hospital, add patients by click | Done | `s1-karta-i-pacijenti/001`–`004` |
 | S2 | Solver (one vehicle type, straight-line), routes on the map | Done | `s2-rjesavac-i-rute/001`–`003` |
-| S3 | Vehicle catalogue, mobility rules, hospital capacity | Briefs ready | `s3-katalog-i-kapaciteti/001`–`003` |
-| S4 | Real road travel times (OpenRouteService), fallback kept | Not started | — |
+| S3 | Vehicle catalogue, mobility rules, hospital capacity | Done (hospital capacity as a constant; visitor setting moved to S4/004) | `s3-katalog-i-kapaciteti/001`–`003` |
+| S4 | Real road travel times (OpenRouteService), fallback kept; hospital capacity UI; patient fields; own transport and patient-drivers; nearest-road snapping; in-solver hourly capacity | Done | `s4-cestovna-vremena/001`–`008` |
 | S5 | Timeline, unserved list, three headline numbers, compare with previous | Not started | — |
 | S6 | Random patients, preset scenarios | Not started | — |
 | S7 | Visual polish and clarity pass | Not started | — |
 | S8 | Optional LLM step (only if the user asks) | Not planned | — |
 
-Next: plan S3–S7 together (user request: one round of questions, then all briefs), then implement S3.
+Next: plan and implement S5 (timeline, unserved list, three headline numbers, compare with previous).
 
 ## Done
 
@@ -46,6 +46,13 @@ Next: plan S3–S7 together (user request: one round of questions, then all brie
 - 2026-11-14 Straight-line speed 60 km/h (detour factor 1.3), max ride stays 90 min.
 - 2026-11-14 Road travel times stay in S4 (not pulled into S2).
 - 2026-11-14 After S2, plan S3–S7 in one go; S8 only on request.
+- 2026-11-14 S3 done and committed by the user.
+- 2026-11-14 S4: ORS free-tier limits accepted; the public sandbox is hosted for one day. Defaults in the S4 briefs: `driving-car` profile, `no_road` reason for points without a road, road geometry on the map, one fallback message for every ORS failure.
+- 2026-11-14 S4: `frontend/.env.example` was deleted by mistake; restore it (in 002).
+- 2026-11-14 S4 scope extended: visitor-set hospital hours (open 6–11, close 13–20) and slots per hour (1–20), whole hospital.
+- 2026-11-14 S4: department (zavod) sets visit duration from a fixed list; patient must arrive by close − duration. Time window: bilo kada / prijepodne / poslijepodne (split at 12:00). Lives alone → 10 min boarding instead of 5.
+- 2026-11-14 S4: own car without passengers → "dolazi sam" (uses a slot, counts as served, no vehicle). Patient-driver may carry `walks` and `cane` patients (this defines "independently mobile" for Rule 5).
+- 2026-11-14 Solver time limit raised from 5 s to 10 s (`SOLVER_TIME_LIMIT_S = 10`, frontend `TIMEOUT_MS = 30_000`).
 
 ## Deferred items
 

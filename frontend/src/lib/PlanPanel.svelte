@@ -1,9 +1,45 @@
 <script lang="ts">
 	import PatientList from './PatientList.svelte';
 	import { patients } from './patients.svelte';
-	import { plan, fleet, totalVehicles, vehicleColor, setFleetCount, runPlan } from './plan.svelte';
-	import { MAX_VEHICLES, VEHICLE_CATALOGUE, VEHICLE_LABEL } from './api';
-	import { ERROR_TEXT, REASON_TEXT, REASON_FALLBACK } from './texts';
+	import {
+		plan,
+		fleet,
+		hospitalCapacity,
+		totalVehicles,
+		vehicleColor,
+		setOpenHour,
+		setCloseHour,
+		setSlotsPerHour,
+		setFleetCount,
+		runPlan
+	} from './plan.svelte';
+	import {
+		MAX_VEHICLES,
+		OPEN_HOUR_MIN,
+		OPEN_HOUR_MAX,
+		CLOSE_HOUR_MIN,
+		CLOSE_HOUR_MAX,
+		SLOTS_PER_HOUR_MIN,
+		SLOTS_PER_HOUR_MAX,
+		VEHICLE_CATALOGUE,
+		VEHICLE_LABEL
+	} from './api';
+	import {
+		ERROR_TEXT,
+		MISSING_GEOMETRY_TEXT,
+		REASON_TEXT,
+		REASON_FALLBACK,
+		TRAVEL_SOURCE_TEXT
+	} from './texts';
+
+	const openHours = Array.from(
+		{ length: OPEN_HOUR_MAX - OPEN_HOUR_MIN + 1 },
+		(_, i) => OPEN_HOUR_MIN + i
+	);
+	const closeHours = Array.from(
+		{ length: CLOSE_HOUR_MAX - CLOSE_HOUR_MIN + 1 },
+		(_, i) => CLOSE_HOUR_MIN + i
+	);
 
 	const total = $derived(totalVehicles());
 	const unserved = $derived(
@@ -12,10 +48,69 @@
 			text: REASON_TEXT[u.reason] ?? REASON_FALLBACK
 		}))
 	);
-	const usedVehicles = $derived(
-		[...new Set((plan.result?.routes ?? []).map((r) => r.vehicle))].sort((a, b) => a - b)
+	const usedRoutes = $derived(
+		[...(plan.result?.routes ?? [])].sort((a, b) => a.vehicle - b.vehicle)
+	);
+	const hasMissingGeometry = $derived(
+		plan.result?.travel_time_source === 'road' &&
+			(plan.result.routes ?? []).some((r) => r.geometry == null)
 	);
 </script>
+
+<section>
+	<h2>Bolnica</h2>
+	<div class="hospital-fields">
+		<div class="field-row">
+			<span class="field-label">Radno vrijeme</span>
+			<div class="hours-selects">
+				<label>
+					<span>od</span>
+					<select
+						aria-label="Radno vrijeme od"
+						value={hospitalCapacity.open_hour}
+						disabled={plan.status === 'loading'}
+						onchange={(e) => setOpenHour(Number(e.currentTarget.value))}
+					>
+						{#each openHours as h (h)}
+							<option value={h}>{h}:00</option>
+						{/each}
+					</select>
+				</label>
+				<label>
+					<span>do</span>
+					<select
+						aria-label="Radno vrijeme do"
+						value={hospitalCapacity.close_hour}
+						disabled={plan.status === 'loading'}
+						onchange={(e) => setCloseHour(Number(e.currentTarget.value))}
+					>
+						{#each closeHours as h (h)}
+							<option value={h}>{h}:00</option>
+						{/each}
+					</select>
+				</label>
+			</div>
+		</div>
+		<div class="vehicle-row">
+			<span class="vehicle-label">Termina po satu</span>
+			<div class="stepper">
+				<button
+					type="button"
+					aria-label="Smanji broj termina po satu"
+					disabled={hospitalCapacity.slots_per_hour <= SLOTS_PER_HOUR_MIN || plan.status === 'loading'}
+					onclick={() => setSlotsPerHour(hospitalCapacity.slots_per_hour - 1)}>−</button
+				>
+				<output aria-live="polite">{hospitalCapacity.slots_per_hour}</output>
+				<button
+					type="button"
+					aria-label="Povećaj broj termina po satu"
+					disabled={hospitalCapacity.slots_per_hour >= SLOTS_PER_HOUR_MAX || plan.status === 'loading'}
+					onclick={() => setSlotsPerHour(hospitalCapacity.slots_per_hour + 1)}>+</button
+				>
+			</div>
+		</div>
+	</div>
+</section>
 
 <section>
 	<h2>Vozila ({total} od {MAX_VEHICLES})</h2>
@@ -69,18 +164,33 @@
 
 {#if plan.status === 'done' && plan.result}
 	<section class="result">
-		{#if plan.result.travel_time_source === 'straight_line'}
-			<p class="note">Udaljenosti i vrijeme vožnje procijenjeni su zračnom linijom, ne stvarnim cestama.</p>
+		<p
+			class={plan.result.travel_time_source === 'straight_line' ? 'warning' : 'note'}
+			role={plan.result.travel_time_source === 'straight_line' ? 'status' : undefined}
+		>
+			{TRAVEL_SOURCE_TEXT[plan.result.travel_time_source]}
+		</p>
+		{#if hasMissingGeometry}
+			<p class="warning" role="status">{MISSING_GEOMETRY_TEXT}</p>
 		{/if}
-		{#if usedVehicles.length > 0}
+		{#if usedRoutes.length > 0}
 			<ul class="legend">
-				{#each usedVehicles as v (v)}
-					{@const vType = plan.vehicles?.[v - 1]?.type}
-					{@const vLabel = vType ? VEHICLE_LABEL[vType] : undefined}
-					<li>
-						<span class="swatch" style:background={vehicleColor(v)}></span>
-						Vozilo {v}{#if vLabel} — {vLabel}{/if}
-					</li>
+				{#each usedRoutes as r (r.vehicle)}
+					{#if r.driver_patient_id != null}
+						{@const driverLabel =
+							patients.find((p) => p.id === r.driver_patient_id)?.label ?? ''}
+						<li>
+							<span class="swatch dashed" style:border-color={vehicleColor(r.vehicle)}></span>
+							{driverLabel} — vlastiti prijevoz
+						</li>
+					{:else}
+						{@const vType = plan.vehicles?.[r.vehicle - 1]?.type}
+						{@const vLabel = vType ? VEHICLE_LABEL[vType] : undefined}
+						<li>
+							<span class="swatch" style:background={vehicleColor(r.vehicle)}></span>
+							Vozilo {r.vehicle}{#if vLabel} — {vLabel}{/if}
+						</li>
+					{/if}
 				{/each}
 			</ul>
 		{/if}
@@ -103,6 +213,38 @@
 	h3 {
 		font-size: 0.95rem;
 		margin: 0.75rem 0 0.4rem;
+	}
+	.hospital-fields {
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+	}
+	.field-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
+	.field-label {
+		font-size: 0.9rem;
+	}
+	.hours-selects {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		font-size: 0.85rem;
+	}
+	.hours-selects label {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	.hours-selects select {
+		font: inherit;
+		padding: 0.2rem 0.3rem;
+	}
+	.hours-selects select:disabled {
+		cursor: not-allowed;
 	}
 	.vehicle-list {
 		display: flex;
@@ -189,6 +331,15 @@
 		color: #8a1c10;
 		font-size: 0.9rem;
 	}
+	.warning {
+		margin: 0.75rem 0 0.5rem;
+		padding: 0.5rem 0.6rem;
+		background: #fff8e1;
+		border: 1px solid #f0c36d;
+		border-radius: 6px;
+		color: #6d4c00;
+		font-size: 0.9rem;
+	}
 	.note {
 		margin: 0.75rem 0 0.5rem;
 		font-size: 0.85rem;
@@ -215,6 +366,12 @@
 		width: 1.2rem;
 		height: 0.3rem;
 		border-radius: 2px;
+	}
+	.swatch.dashed {
+		background: transparent;
+		height: 0;
+		border-top: 3px dashed;
+		border-radius: 0;
 	}
 	.unserved li {
 		display: flex;

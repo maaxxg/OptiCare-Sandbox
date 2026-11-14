@@ -102,3 +102,43 @@ def test_coordinates_outside_sanity_box(mutate):
 
 def test_unknown_field_rejected():
     assert post(lambda b: b["patients"][0].update(name="x")).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("open_hour", 5),
+        ("open_hour", 12),
+        ("close_hour", 12),
+        ("close_hour", 21),
+        ("slots_per_hour", 0),
+        ("slots_per_hour", 21),
+    ],
+)
+def test_hospital_capacity_bounds_rejected(field, value):
+    assert post(lambda b: b["hospital"].update({field: value})).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("department", "dermatologija"),
+        ("time_window", "evening"),
+    ],
+)
+def test_unknown_department_or_time_window_rejected(field, value):
+    assert post(lambda b: b["patients"][0].update({field: value})).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"takes_others": True, "offered_seats": 2},
+        {"own_car": True, "mobility": "wheelchair", "takes_others": True, "offered_seats": 1},
+        {"own_car": True, "takes_others": True, "offered_seats": 5},
+        {"own_car": True, "offered_seats": 2},
+        {"offered_seats": 2},
+    ],
+)
+def test_own_car_invalid_combinations_rejected(extra):
+    assert post(lambda b: b["patients"][0].update(extra)).status_code == 422
