@@ -4,6 +4,19 @@ export const MAX_PATIENTS = 50;
 export const MAX_VEHICLES = 10;
 const TIMEOUT_MS = 20_000;
 
+export const VEHICLE_CATALOGUE = [
+	{ key: 'kombi', label: 'Kombi (8 sjedala)', seats: 8, wheelchair: 0, stretcher: 0 },
+	{ key: 'kombi_wc', label: 'Kombi s rampom (6+1)', seats: 6, wheelchair: 1, stretcher: 0 },
+	{ key: 'sanitet', label: 'Sanitetsko vozilo', seats: 1, wheelchair: 0, stretcher: 1 }
+] as const;
+
+export type VehicleTypeKey = (typeof VEHICLE_CATALOGUE)[number]['key'];
+export type VehicleIn = { type: VehicleTypeKey };
+
+export const VEHICLE_LABEL: Record<string, string> = Object.fromEntries(
+	VEHICLE_CATALOGUE.map((v) => [v.key, v.label])
+);
+
 // Mirrors backend/app/models.py. Times are minutes since midnight.
 export type UnservedReason =
 	| 'no_wheelchair_vehicle'
@@ -39,7 +52,7 @@ export class SolveError extends Error {
 type Hospital = { lat: number; lon: number };
 export type SolveRequest = {
 	hospital: { lat: number; lon: number };
-	vehicle_count: number;
+	vehicles: { type: string }[];
 	patients: { id: number; lat: number; lon: number; mobility: Mobility; day: number }[];
 };
 
@@ -57,14 +70,14 @@ function coversAll(res: SolveResponse, ids: number[]): boolean {
  */
 export async function requestSolve(
 	hospital: Hospital,
-	vehicleCount: number,
+	vehicles: VehicleIn[],
 	patients: Patient[],
 	signal: AbortSignal
 ): Promise<SolveResponse> {
 	// Explicit fields only: the backend rejects unknown ones (e.g. label).
 	const body: SolveRequest = {
 		hospital: { lat: hospital.lat, lon: hospital.lon },
-		vehicle_count: vehicleCount,
+		vehicles: vehicles.map((v) => ({ type: v.type })),
 		patients: patients.map((p) => ({
 			id: p.id,
 			lat: p.lat,

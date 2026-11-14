@@ -74,7 +74,7 @@ One page. The map stays in the middle; a side panel walks the visitor through th
 
 1. **Bolnica i vozila**
    - Hospital capacity: opening hours and appointments per hour.
-   - Vehicle catalogue as cards (picture, seats, wheelchair or stretcher places) with plus and minus buttons.
+   - Vehicle catalogue as compact rows per type (`kombi`, `kombi_wc`, `sanitet`) with plus and minus steppers (0–10 total).
 2. **Pacijenti**
    - Click on the map to add a patient; a small card opens for their fields.
    - A slider adds random patients across Lika settlements.

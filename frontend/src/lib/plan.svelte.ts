@@ -1,5 +1,13 @@
 import { bolnica } from './data';
-import { requestSolve, SolveError, MAX_VEHICLES, type ErrorKey, type SolveResponse } from './api';
+import {
+	requestSolve,
+	SolveError,
+	MAX_VEHICLES,
+	VEHICLE_CATALOGUE,
+	type ErrorKey,
+	type SolveResponse,
+	type VehicleIn
+} from './api';
 import type { Patient } from './patients.svelte';
 
 export const VEHICLE_COLORS = [
@@ -19,10 +27,20 @@ export function vehicleColor(vehicle: number): string {
 	return VEHICLE_COLORS[(vehicle - 1) % VEHICLE_COLORS.length];
 }
 
-export const plan: { status: 'idle' | 'loading' | 'done' | 'error'; result?: SolveResponse; errorKey?: ErrorKey } =
-	$state({ status: 'idle' });
+export const plan: {
+	status: 'idle' | 'loading' | 'done' | 'error';
+	result?: SolveResponse;
+	vehicles?: VehicleIn[];
+	errorKey?: ErrorKey;
+} = $state({ status: 'idle' });
 
-export const vehicles = $state({ count: 2 });
+export const fleet: Record<string, number> = $state(
+	Object.fromEntries(VEHICLE_CATALOGUE.map((v) => [v.key, v.key === 'kombi' ? 2 : 0]))
+);
+
+export function totalVehicles(): number {
+	return Object.values(fleet).reduce((sum, count) => sum + count, 0);
+}
 
 let controller: AbortController | undefined;
 
@@ -32,14 +50,29 @@ export function clearPlan() {
 	controller = undefined;
 	plan.status = 'idle';
 	plan.result = undefined;
+	plan.vehicles = undefined;
 	plan.errorKey = undefined;
 }
 
-export function setVehicleCount(n: number) {
-	const next = Math.min(MAX_VEHICLES, Math.max(1, n));
-	if (next === vehicles.count) return;
-	vehicles.count = next;
+export function setFleetCount(key: string, n: number) {
+	const cur = fleet[key] ?? 0;
+	const otherTotal = totalVehicles() - cur;
+	const maxForKey = Math.max(0, MAX_VEHICLES - otherTotal);
+	const next = Math.min(maxForKey, Math.max(0, n));
+	if (next === cur) return;
+	fleet[key] = next;
 	clearPlan();
+}
+
+export function buildVehiclesPayload(): VehicleIn[] {
+	const list: VehicleIn[] = [];
+	for (const vt of VEHICLE_CATALOGUE) {
+		const count = fleet[vt.key] ?? 0;
+		for (let i = 0; i < count; i++) {
+			list.push({ type: vt.key });
+		}
+	}
+	return list;
 }
 
 export async function runPlan(patients: Patient[]) {
@@ -47,10 +80,12 @@ export async function runPlan(patients: Patient[]) {
 	const mine = new AbortController();
 	controller = mine;
 	plan.status = 'loading';
+	const sentVehicles = buildVehiclesPayload();
 	try {
-		const result = await requestSolve(bolnica, vehicles.count, patients, mine.signal);
+		const result = await requestSolve(bolnica, sentVehicles, patients, mine.signal);
 		if (controller !== mine) return;
 		plan.result = result;
+		plan.vehicles = sentVehicles;
 		plan.status = 'done';
 	} catch (e) {
 		if (controller !== mine) return; // cancelled because inputs changed

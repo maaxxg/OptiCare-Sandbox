@@ -71,24 +71,25 @@ def run(request: SolveRequest, travel: TravelProvider | None = None) -> SolveRes
     dur = tm.durations_s
 
     vehicle_types = [config.VEHICLE_TYPE[v.type] for v in request.vehicles]
-    vehicle_seats = [vt.seats for vt in vehicle_types]
+    vehicle_caps = [(vt.seats, vt.wheelchair, vt.stretcher) for vt in vehicle_types]
 
     prefiltered, eligible = prefilter(patients, dur, request.vehicles)
 
     if eligible:
         plan = solver.solve(
             [patients[i].id for i in eligible],
+            [patients[i].mobility for i in eligible],
             [i + 1 for i in eligible],
             dur,
             tm.distances_m,
-            len(request.vehicles),
-            vehicle_seats=vehicle_seats,
+            vehicle_caps,
+            config.HOSPITAL_SLOTS_PER_HOUR,
         )
     else:
         plan = Plan()
     plan.unserved.update(prefiltered)
 
-    violations = verify(patients, dur, plan)
+    violations = verify(patients, dur, plan, vehicle_types, config.HOSPITAL_SLOTS_PER_HOUR)
     if violations:
         log.error("plan failed verification: %s", violations)
         raise PlanVerificationFailed()

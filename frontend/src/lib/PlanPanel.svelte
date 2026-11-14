@@ -1,10 +1,11 @@
 <script lang="ts">
 	import PatientList from './PatientList.svelte';
 	import { patients } from './patients.svelte';
-	import { plan, vehicles, vehicleColor, setVehicleCount, runPlan } from './plan.svelte';
-	import { MAX_VEHICLES } from './api';
+	import { plan, fleet, totalVehicles, vehicleColor, setFleetCount, runPlan } from './plan.svelte';
+	import { MAX_VEHICLES, VEHICLE_CATALOGUE, VEHICLE_LABEL } from './api';
 	import { ERROR_TEXT, REASON_TEXT, REASON_FALLBACK } from './texts';
 
+	const total = $derived(totalVehicles());
 	const unserved = $derived(
 		(plan.result?.unserved ?? []).map((u) => ({
 			label: patients.find((p) => p.id === u.patient_id)?.label ?? '',
@@ -17,22 +18,29 @@
 </script>
 
 <section>
-	<h2>Vozila</h2>
-	<div class="stepper">
-		<button
-			type="button"
-			aria-label="Smanji broj vozila"
-			disabled={vehicles.count <= 1 || plan.status === 'loading'}
-			onclick={() => setVehicleCount(vehicles.count - 1)}>−</button
-		>
-		<output aria-live="polite">{vehicles.count}</output>
-		<button
-			type="button"
-			aria-label="Povećaj broj vozila"
-			disabled={vehicles.count >= MAX_VEHICLES || plan.status === 'loading'}
-			onclick={() => setVehicleCount(vehicles.count + 1)}>+</button
-		>
-		<span class="hint">Kombi s 8 sjedala</span>
+	<h2>Vozila ({total} od {MAX_VEHICLES})</h2>
+	<div class="vehicle-list">
+		{#each VEHICLE_CATALOGUE as vt (vt.key)}
+			{@const count = fleet[vt.key] ?? 0}
+			<div class="vehicle-row">
+				<span class="vehicle-label">{vt.label}</span>
+				<div class="stepper">
+					<button
+						type="button"
+						aria-label="Smanji broj vozila: {vt.label}"
+						disabled={count <= 0 || plan.status === 'loading'}
+						onclick={() => setFleetCount(vt.key, count - 1)}>−</button
+					>
+					<output aria-live="polite">{count}</output>
+					<button
+						type="button"
+						aria-label="Povećaj broj vozila: {vt.label}"
+						disabled={total >= MAX_VEHICLES || plan.status === 'loading'}
+						onclick={() => setFleetCount(vt.key, count + 1)}>+</button
+					>
+				</div>
+			</div>
+		{/each}
 	</div>
 </section>
 
@@ -42,7 +50,7 @@
 	<button
 		type="button"
 		class="primary"
-		disabled={patients.length === 0 || plan.status === 'loading'}
+		disabled={total === 0 || patients.length === 0 || plan.status === 'loading'}
 		onclick={() => runPlan(patients)}
 	>
 		{#if plan.status === 'loading'}
@@ -67,7 +75,12 @@
 		{#if usedVehicles.length > 0}
 			<ul class="legend">
 				{#each usedVehicles as v (v)}
-					<li><span class="swatch" style:background={vehicleColor(v)}></span>Vozilo {v}</li>
+					{@const vType = plan.vehicles?.[v - 1]?.type}
+					{@const vLabel = vType ? VEHICLE_LABEL[vType] : undefined}
+					<li>
+						<span class="swatch" style:background={vehicleColor(v)}></span>
+						Vozilo {v}{#if vLabel} — {vLabel}{/if}
+					</li>
 				{/each}
 			</ul>
 		{/if}
@@ -91,10 +104,24 @@
 		font-size: 0.95rem;
 		margin: 0.75rem 0 0.4rem;
 	}
+	.vehicle-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+	}
+	.vehicle-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
+	.vehicle-label {
+		font-size: 0.9rem;
+	}
 	.stepper {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
+		gap: 0.45rem;
 	}
 	.stepper button {
 		width: 2rem;

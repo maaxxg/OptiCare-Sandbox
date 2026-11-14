@@ -166,3 +166,80 @@ def test_prefilter_wheelchair_reaches_solver_when_kombi_wc_present(monkeypatch):
     )
     assert called == [1]
 
+
+def test_wheelchair_and_walking_with_mixed_fleet():
+    body = client.post(
+        "/solve",
+        json=req(
+            [
+                {"id": 1, "lat": 44.71, "lon": 15.17, "mobility": "wheelchair"},
+                {"id": 2, "lat": 44.62, "lon": 15.5, "mobility": "walks"},
+            ],
+            vehicles=[{"type": "kombi"}, {"type": "kombi_wc"}],
+        ),
+    ).json()
+    assert body["unserved"] == []
+    by_id = {s["patient_id"]: s for s in body["served"]}
+    assert set(by_id) == {1, 2}
+    assert by_id[1]["vehicle"] == 2  # kombi_wc
+
+
+def test_stretcher_with_mixed_fleet():
+    body = client.post(
+        "/solve",
+        json=req(
+            [{"id": 1, "lat": 44.71, "lon": 15.17, "mobility": "stretcher"}],
+            vehicles=[{"type": "kombi"}, {"type": "sanitet"}],
+        ),
+    ).json()
+    assert body["unserved"] == []
+    assert body["served"][0]["vehicle"] == 2  # sanitet
+
+
+def test_sanitet_carries_stretcher_and_walking_companion():
+    body = client.post(
+        "/solve",
+        json=req(
+            [
+                {"id": 1, "lat": 44.71, "lon": 15.17, "mobility": "stretcher"},
+                {"id": 2, "lat": 44.71, "lon": 15.18, "mobility": "walks"},
+            ],
+            vehicles=[{"type": "sanitet"}],
+        ),
+    ).json()
+    assert body["unserved"] == []
+    assert sorted(s["patient_id"] for s in body["served"]) == [1, 2]
+
+
+def test_wheelchair_with_kombi_only_prefiltered():
+    body = client.post(
+        "/solve",
+        json=req(
+            [{"id": 1, "lat": 44.6, "lon": 15.3, "mobility": "wheelchair"}],
+            vehicles=[{"type": "kombi"}],
+        ),
+    ).json()
+    assert body["served"] == []
+    assert body["unserved"] == [{"patient_id": 1, "reason": "no_wheelchair_vehicle"}]
+
+
+def test_hospital_slots_per_hour_cap(monkeypatch):
+    from collections import Counter
+    from app import config
+
+    monkeypatch.setattr(config, "HOSPITAL_SLOTS_PER_HOUR", 2)
+    patients = [
+        {"id": i, "lat": 44.544 + i * 0.0005, "lon": 15.363, "mobility": "walks"}
+        for i in range(1, 13)
+    ]
+    r = client.post(
+        "/solve",
+        json=req(patients, vehicles=[{"type": "kombi"}, {"type": "kombi"}]),
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert len(body["served"]) + len(body["unserved"]) == 12
+    assert {u["reason"] for u in body["unserved"]} <= {"no_capacity"}
+    per_hour = Counter(min(s["arrival_time"] // 60, 14) for s in body["served"])
+    assert all(count <= 2 for count in per_hour.values()), per_hour
+
