@@ -57,15 +57,24 @@ export type Route = {
 	vehicle: number;
 	driver_patient_id?: number | null;
 	stops: Stop[];
+	distance_m: number;
 	geometry?: [number, number][] | null;
 };
 export type Served = { patient_id: number; vehicle: number; pickup_time: number; arrival_time: number };
 export type Unserved = { patient_id: number; reason: string };
+export type Summary = {
+	served: number;
+	total: number;
+	distance_m: number;
+	trips: number;
+	trips_one_per_patient: number;
+};
 export type SolveResponse = {
 	travel_time_source: 'straight_line' | 'road';
 	routes: Route[];
 	served: Served[];
 	unserved: Unserved[];
+	summary: Summary;
 };
 
 export type ErrorKey = 'unavailable' | 'timeout' | 'invalid' | 'verification' | 'failed';
@@ -113,14 +122,13 @@ function coversAll(res: SolveResponse, ids: number[]): boolean {
  * Calls POST /solve. Throws SolveError with a key; never exposes the response body.
  * `signal` lets the caller cancel (a cancel is rethrown as AbortError, a timeout is a SolveError).
  */
-export async function requestSolve(
+export function buildSolveBody(
 	hospital: Hospital,
 	vehicles: VehicleIn[],
-	patients: Patient[],
-	signal: AbortSignal
-): Promise<SolveResponse> {
+	patients: Patient[]
+): SolveRequest {
 	// Explicit fields only: the backend rejects unknown ones (e.g. label).
-	const body: SolveRequest = {
+	return {
 		hospital: {
 			lat: hospital.lat,
 			lon: hospital.lon,
@@ -143,6 +151,15 @@ export async function requestSolve(
 			day: p.day
 		}))
 	};
+}
+
+export async function requestSolve(
+	hospital: Hospital,
+	vehicles: VehicleIn[],
+	patients: Patient[],
+	signal: AbortSignal
+): Promise<SolveResponse> {
+	const body = buildSolveBody(hospital, vehicles, patients);
 
 	const timeout = new AbortController();
 	const timer = setTimeout(() => timeout.abort(), TIMEOUT_MS);
@@ -156,7 +173,7 @@ export async function requestSolve(
 		});
 		if (res.status === 200) {
 			const data = (await res.json()) as SolveResponse;
-			if (!Array.isArray(data?.served) || !Array.isArray(data?.unserved) || !Array.isArray(data?.routes)) {
+			if (!Array.isArray(data?.served) || !Array.isArray(data?.unserved) || !Array.isArray(data?.routes) || !data?.summary) {
 				throw new SolveError('failed');
 			}
 			if (!coversAll(data, body.patients.map((p) => p.id))) throw new SolveError('failed');

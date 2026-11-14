@@ -11,6 +11,7 @@ from app.models import (
     SolveRequest,
     SolveResponse,
     Stop,
+    Summary,
     Unserved,
     VehicleIn,
 )
@@ -190,16 +191,29 @@ def run(request: SolveRequest, travel: TravelProvider | None = None) -> SolveRes
     else:
         plan = Plan()
     plan.unserved.update(prefiltered)
+    _trim_departures(plan, dur, {p.id: i + 1 for i, p in enumerate(patients)})
 
     violations = verify(patients, dur, plan, vehicle_types, hours)
     if violations:
         log.error("plan failed verification: %s", violations)
         raise PlanVerificationFailed()
 
-    response = _to_response(request, plan, tm.source, road_points)
+    response = _to_response(request, plan, tm.source, road_points, dist)
     if tm.source == "road":
         _attach_geometries(response.routes, travel)
     return response
+
+
+def _trim_departures(plan: Plan, dur: list[list[int]], index: dict[int, int]) -> None:
+    """The time dimension has slack, so a route may start long before its first pickup.
+    Move the start to exactly travel time before the first pickup (never earlier)."""
+    for r in plan.routes:
+        if len(r.stops) < 2 or r.stops[1].kind != "pickup":
+            continue
+        start_loc = index[r.driver_patient_id] if r.driver_patient_id is not None else 0
+        first = r.stops[1]
+        latest_start = first.time_s - dur[start_loc][index[first.patient_id]]
+        r.stops[0].time_s = max(r.stops[0].time_s, latest_start)
 
 
 def _attach_geometries(routes: list[Route], travel: TravelProvider) -> None:
@@ -220,8 +234,10 @@ def _to_response(
     plan: Plan,
     source: str,
     road_points: dict[int, Point] | None = None,
+    dist: list[list[int]] | None = None,
 ) -> SolveResponse:
     h = request.hospital
+    index = {p.id: i + 1 for i, p in enumerate(request.patients)}
     home = {p.id: p for p in request.patients}
     road_pts = road_points or {}
     routes: list[Route] = []
@@ -255,8 +271,43 @@ def _to_response(
                     road_point=road_point,
                 )
             )
-        routes.append(Route(vehicle=r.vehicle, driver_patient_id=r.driver_patient_id, stops=stops))
+        distance_m = _route_distance_m(r, index, dist) if dist is not None else 0
+        routes.append(
+            Route(vehicle=r.vehicle, driver_patient_id=r.driver_patient_id, stops=stops, distance_m=distance_m)
+        )
         for pid, arrival in vehicle_dropoffs:
             served.append(Served(patient_id=pid, vehicle=r.vehicle, pickup_time=pickup_time[pid], arrival_time=arrival))
     unserved = [Unserved(patient_id=pid, reason=reason) for pid, reason in plan.unserved.items()]
-    return SolveResponse(travel_time_source=source, routes=routes, served=served, unserved=unserved)
+    summary = summarize(routes, len(served), len(request.patients))
+    return SolveResponse(
+        travel_time_source=source, routes=routes, served=served, unserved=unserved, summary=summary
+    )
+
+
+def _route_distance_m(route, index: dict[int, int], dist: list[list[int]]) -> int:
+    """Sum of leg distances; same location rule as verify.py."""
+    start_loc = index[route.driver_patient_id] if route.driver_patient_id is not None else 0
+
+    def loc(s) -> int:
+        if s.kind == "start":
+            return start_loc
+        return index[s.patient_id] if s.kind == "pickup" else 0
+
+    return sum(dist[loc(a)][loc(b)] for a, b in zip(route.stops, route.stops[1:]))
+
+
+def summarize(routes: list[Route], served: int, total: int) -> Summary:
+    """Headline numbers. Km counts hospital vehicles only (patient-driver cars excluded).
+    A trip is a run of consecutive dropoff stops (one arrival group at the hospital)."""
+    trips = 0
+    for r in routes:
+        prev_dropoff = False
+        for s in r.stops:
+            is_drop = s.kind == "dropoff"
+            if is_drop and not prev_dropoff:
+                trips += 1
+            prev_dropoff = is_drop
+    distance_m = sum(r.distance_m for r in routes if r.driver_patient_id is None)
+    return Summary(
+        served=served, total=total, distance_m=distance_m, trips=trips, trips_one_per_patient=served
+    )

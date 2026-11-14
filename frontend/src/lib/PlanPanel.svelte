@@ -1,8 +1,11 @@
 <script lang="ts">
 	import PatientList from './PatientList.svelte';
-	import { patients } from './patients.svelte';
+	import Timeline from './Timeline.svelte';
+	import { presets, presetVehicleCount, loadPreset } from './scenarios';
+	import { patients, ui, MOBILITY } from './patients.svelte';
 	import {
 		plan,
+		history,
 		fleet,
 		hospitalCapacity,
 		totalVehicles,
@@ -29,7 +32,11 @@
 		MISSING_GEOMETRY_TEXT,
 		REASON_TEXT,
 		REASON_FALLBACK,
-		TRAVEL_SOURCE_TEXT
+		TRAVEL_SOURCE_TEXT,
+		tripsText,
+		kmText,
+		compareText,
+		presetText
 	} from './texts';
 
 	const openHours = Array.from(
@@ -43,11 +50,26 @@
 
 	const total = $derived(totalVehicles());
 	const unserved = $derived(
-		(plan.result?.unserved ?? []).map((u) => ({
-			label: patients.find((p) => p.id === u.patient_id)?.label ?? '',
-			text: REASON_TEXT[u.reason] ?? REASON_FALLBACK
-		}))
+		(plan.result?.unserved ?? []).map((u) => {
+			const p = patients.find((p) => p.id === u.patient_id);
+			return {
+				id: u.patient_id,
+				label: p?.label ?? '',
+				color: p ? MOBILITY[p.mobility].color : '#999',
+				text: REASON_TEXT[u.reason] ?? REASON_FALLBACK
+			};
+		})
 	);
+	const sum = $derived(plan.result?.summary);
+	const prev = $derived(plan.status === 'done' ? history.previous : undefined);
+	const sameInput = $derived(prev != null && prev.fingerprint === history.last?.fingerprint);
+	const prevSource = $derived(
+		prev && prev.travel_time_source !== plan.result?.travel_time_source
+			? prev.travel_time_source
+			: undefined
+	);
+	const stale = $derived(plan.status !== 'done' ? history.last : undefined);
+	const estimate = $derived(plan.result?.travel_time_source === 'straight_line');
 	const usedRoutes = $derived(
 		[...(plan.result?.routes ?? [])].sort((a, b) => a.vehicle - b.vehicle)
 	);
@@ -56,6 +78,26 @@
 			(plan.result.routes ?? []).some((r) => r.geometry == null)
 	);
 </script>
+
+<section>
+	<h2 class="first">{presetText.heading}</h2>
+	<div class="presets">
+		{#each presets as p (p.key)}
+			<button
+				type="button"
+				class="preset"
+				disabled={plan.status === 'loading'}
+				onclick={() => loadPreset(p)}
+			>
+				<strong>{p.name}</strong>
+				<span class="preset-line"
+					>{presetText.line(p.patients.count, presetVehicleCount(p), p.hospital.slots_per_hour)}</span
+				>
+				<span class="preset-desc">{p.description}</span>
+			</button>
+		{/each}
+	</div>
+</section>
 
 <section>
 	<h2>Bolnica</h2>
@@ -162,6 +204,21 @@
 	{/if}
 </section>
 
+{#if stale}
+	<section class="previous-block">
+		<h3>{compareText.heading}</h3>
+		<p class="note">{compareText.context(stale.patientCount, stale.vehicleCount)}</p>
+		<p class="block-line">
+			{compareText.blockLine(
+				stale.summary.served,
+				stale.summary.total,
+				kmText(stale.summary.distance_m),
+				stale.summary.trips
+			)}
+		</p>
+	</section>
+{/if}
+
 {#if plan.status === 'done' && plan.result}
 	<section class="result">
 		<p
@@ -172,6 +229,31 @@
 		</p>
 		{#if hasMissingGeometry}
 			<p class="warning" role="status">{MISSING_GEOMETRY_TEXT}</p>
+		{/if}
+		{#if prev}
+			<p class="note">{compareText.context(prev.patientCount, prev.vehicleCount)}</p>
+			{#if sameInput}
+				<p class="note">{compareText.sameInput}</p>
+			{/if}
+		{/if}
+		{#if sum}
+		<div class="tiles">
+			<div class="tile">
+				<strong>{sum.served} od {sum.total}</strong>
+				<span>pacijenti u planu</span>
+				{#if prev}<span class="before">{compareText.servedBefore(prev.summary.served, prev.summary.total)}</span>{/if}
+			</div>
+			<div class="tile">
+				<strong>{estimate && sum.distance_m >= 1000 ? '≈ ' : ''}{kmText(sum.distance_m)}</strong>
+				<span>{estimate ? 'procjena zračnom linijom, vozila bolnice' : 'prijeđeno vozilima bolnice'}</span>
+				{#if prev}<span class="before">{compareText.kmBefore(kmText(prev.summary.distance_m), prevSource)}</span>{/if}
+			</div>
+			<div class="tile">
+				<strong>{tripsText(sum.trips)}</strong>
+				<span>umjesto {sum.trips_one_per_patient} da je svaki pacijent putovao zasebno</span>
+				{#if prev}<span class="before">{compareText.tripsBefore(prev.summary.trips)}</span>{/if}
+			</div>
+		</div>
 		{/if}
 		{#if usedRoutes.length > 0}
 			<ul class="legend">
@@ -194,11 +276,22 @@
 				{/each}
 			</ul>
 		{/if}
+		<Timeline
+			routes={usedRoutes}
+			vehicles={plan.vehicles}
+			openHour={hospitalCapacity.open_hour}
+			closeHour={hospitalCapacity.close_hour}
+		/>
 		{#if unserved.length > 0}
-			<h3>Nisu uključeni u plan</h3>
+			<h3>Nisu uključeni u plan ({unserved.length})</h3>
 			<ul class="unserved">
-				{#each unserved as u (u.label)}
-					<li><strong>{u.label}</strong><span>{u.text}</span></li>
+				{#each unserved as u (u.id)}
+					<li>
+						<button type="button" onclick={() => (ui.selectedId = u.id)}>
+							<span class="name"><span class="dot" style:background={u.color}></span><strong>{u.label}</strong></span>
+							<span>{u.text}</span>
+						</button>
+					</li>
 				{/each}
 			</ul>
 		{/if}
@@ -209,6 +302,42 @@
 	h2 {
 		font-size: 1rem;
 		margin: 1.25rem 0 0.5rem;
+	}
+	h2.first {
+		margin-top: 0;
+	}
+	.presets {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+	}
+	.preset {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.15rem;
+		padding: 0.5rem 0.65rem;
+		text-align: left;
+		font: inherit;
+		background: #fff;
+		border: 1px solid #c9ccd1;
+		border-radius: 6px;
+		cursor: pointer;
+	}
+	.preset:hover:not(:disabled) {
+		border-color: #6a3d9a;
+	}
+	.preset:disabled {
+		cursor: not-allowed;
+		opacity: 0.6;
+	}
+	.preset-line {
+		font-size: 0.85rem;
+		color: #333;
+	}
+	.preset-desc {
+		font-size: 0.8rem;
+		color: #555;
 	}
 	h3 {
 		font-size: 0.95rem;
@@ -373,12 +502,76 @@
 		border-top: 3px dashed;
 		border-radius: 0;
 	}
-	.unserved li {
+	.tiles {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 0.4rem;
+		margin: 0.5rem 0 0.75rem;
+	}
+	.tile {
 		display: flex;
 		flex-direction: column;
-		padding: 0.35rem 0;
+		gap: 0.2rem;
+		padding: 0.5rem 0.4rem;
+		background: #f3f6fa;
+		border: 1px solid #d6dfeb;
+		border-radius: 6px;
+	}
+	.tile strong {
+		font-size: 1.15rem;
+		color: #1d4e89;
+	}
+	.tile span {
+		font-size: 0.75rem;
+		color: #555;
+	}
+	.tile span.before {
+		color: #1d4e89;
+		font-weight: 600;
+	}
+	.previous-block {
+		margin-top: 1rem;
+		padding: 0.5rem 0.6rem;
+		background: #f3f6fa;
+		border: 1px solid #d6dfeb;
+		border-radius: 6px;
+	}
+	.previous-block h3 {
+		margin: 0 0 0.2rem;
+	}
+	.previous-block .note {
+		margin: 0.2rem 0;
+	}
+	.block-line {
+		margin: 0;
+		font-size: 0.9rem;
+		font-weight: 600;
+	}
+	.unserved li {
 		border-bottom: 1px solid #eee;
 		font-size: 0.9rem;
+	}
+	.unserved button {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		padding: 0.35rem 0;
+		font: inherit;
+		text-align: left;
+		background: none;
+		border: 0;
+		cursor: pointer;
+	}
+	.name {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.dot {
+		width: 0.7rem;
+		height: 0.7rem;
+		border-radius: 50%;
+		flex: none;
 	}
 	.unserved span {
 		color: #555;

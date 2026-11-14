@@ -106,6 +106,7 @@ class Route(BaseModel):
     vehicle: int
     driver_patient_id: int | None = None
     stops: list[Stop]
+    distance_m: int = 0
     geometry: list[tuple[float, float]] | None = None
 
 
@@ -121,8 +122,17 @@ class Unserved(BaseModel):
     reason: UnservedReason
 
 
+class Summary(BaseModel):
+    served: int
+    total: int
+    distance_m: int  # hospital vehicles only
+    trips: int
+    trips_one_per_patient: int
+
+
 class SolveResponse(BaseModel):
     travel_time_source: Literal["straight_line", "road"]
     routes: list[Route]
     served: list[Served]
     unserved: list[Unserved]
+    summary: Summary

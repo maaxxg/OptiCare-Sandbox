@@ -1,7 +1,21 @@
 <script lang="ts">
-	import { patients, ui, MOBILITY, MOBILITY_ORDER, removePatient } from './patients.svelte';
+	import {
+		patients,
+		ui,
+		MOBILITY,
+		MOBILITY_ORDER,
+		removePatient,
+		addRandomPatients,
+		clearPatients
+	} from './patients.svelte';
 	import { plan, vehicleColor } from './plan.svelte';
-	import { formatTime } from './texts';
+	import { MAX_PATIENTS } from './api';
+	import { formatTime, randomText, PATIENT_CAP_TEXT } from './texts';
+
+	let wanted = $state(10);
+	const room = $derived(MAX_PATIENTS - patients.length);
+	const amount = $derived(Math.max(1, Math.min(wanted, room)));
+	const busy = $derived(plan.status === 'loading');
 
 	const servedById = $derived(
 		new Map((plan.status === 'done' ? (plan.result?.served ?? []) : []).map((s) => [s.patient_id, s]))
@@ -11,6 +25,31 @@
 <section>
 	<h2>Pacijenti ({patients.length})</h2>
 
+	<div class="random">
+		<label for="random-count">{randomText.label}: <strong>{amount}</strong></label>
+		<input
+			id="random-count"
+			type="range"
+			min="1"
+			max={Math.max(1, room)}
+			value={amount}
+			disabled={room <= 0 || busy}
+			oninput={(e) => (wanted = Number(e.currentTarget.value))}
+		/>
+		<div class="actions">
+			<button type="button" disabled={room <= 0 || busy} onclick={() => addRandomPatients(amount)}>
+				{randomText.add(amount)}
+			</button>
+			{#if patients.length > 0}
+				<button type="button" class="secondary" disabled={busy} onclick={clearPatients}>
+					{randomText.removeAll}
+				</button>
+			{/if}
+		</div>
+		<p class="hint">{randomText.hint}</p>
+		{#if room <= 0}<p class="hint">{PATIENT_CAP_TEXT}</p>{/if}
+	</div>
+
 	<ul class="legend">
 		{#each MOBILITY_ORDER as m (m)}
 			<li><span class="dot" style:background={MOBILITY[m].color}></span>{MOBILITY[m].label}</li>
@@ -18,7 +57,7 @@
 	</ul>
 
 	{#if patients.length === 0}
-		<p class="empty">Kliknite na kartu unutar označenog područja da biste dodali pacijenta.</p>
+		<p class="empty">{randomText.empty}</p>
 	{:else}
 		<ul class="list">
 			{#each patients as p (p.id)}
@@ -68,6 +107,30 @@
 		display: flex;
 		align-items: center;
 		gap: 0.35rem;
+	}
+	.random {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		margin-bottom: 0.9rem;
+		font-size: 0.9rem;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	.random button {
+		font: inherit;
+		cursor: pointer;
+	}
+	.random button:disabled {
+		cursor: not-allowed;
+	}
+	.hint {
+		margin: 0;
+		color: #555;
+		font-size: 0.8rem;
 	}
 	.dot {
 		flex: none;

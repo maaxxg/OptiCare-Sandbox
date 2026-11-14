@@ -12,12 +12,16 @@ Last updated: 2026-11-14
 | S2 | Solver (one vehicle type, straight-line), routes on the map | Done | `s2-rjesavac-i-rute/001`–`003` |
 | S3 | Vehicle catalogue, mobility rules, hospital capacity | Done (hospital capacity as a constant; visitor setting moved to S4/004) | `s3-katalog-i-kapaciteti/001`–`003` |
 | S4 | Real road travel times (OpenRouteService), fallback kept; hospital capacity UI; patient fields; own transport and patient-drivers; nearest-road snapping; in-solver hourly capacity | Done | `s4-cestovna-vremena/001`–`008` |
-| S5 | Timeline, unserved list, three headline numbers, compare with previous | Not started | — |
-| S6 | Random patients, preset scenarios | Not started | — |
+| S5 | Timeline, unserved list, three headline numbers, compare with previous | Done (not yet checked visually in a browser) | `s5-rezultat/001`–`003` |
+| S6 | Random patients, preset scenarios | Done (not yet checked visually in a browser) | `s6-scenariji/001`–`002` |
 | S7 | Visual polish and clarity pass | Not started | — |
 | S8 | Optional LLM step (only if the user asks) | Not planned | — |
 
-Next: plan and implement S5 (timeline, unserved list, three headline numbers, compare with previous).
+Next: user checks S5 in the browser and commits; S6 in progress: 001 (235 OSM settlements in `data/naselja.json`, random-patient slider, remove all) approved, copy OK. 002 (presets in `data/scenariji.json`, seed 12345, 25 patients) approved, copy fixes applied.
+
+Next: user checks S5+S6 in the browser and commits; then plan S7 (visual polish and clarity).
+
+S5 progress: 001 (headline numbers, unserved list, `no_capacity` reworded) approved by @code-reviewer, copy corrections from @croatian-copy applied. 002 (vehicle timeline, departure trimmed before verify) approved, copy fixes applied (axis labels `H:00`); not yet checked visually in a browser (14-hour axis at 340 px). 003 (compare with previous: "prije" lines, "Prethodni plan" block, same-input note) approved, copy fixes applied.
 
 ## Done
 
@@ -52,11 +56,14 @@ Next: plan and implement S5 (timeline, unserved list, three headline numbers, co
 - 2026-11-14 S4 scope extended: visitor-set hospital hours (open 6–11, close 13–20) and slots per hour (1–20), whole hospital.
 - 2026-11-14 S4: department (zavod) sets visit duration from a fixed list; patient must arrive by close − duration. Time window: bilo kada / prijepodne / poslijepodne (split at 12:00). Lives alone → 10 min boarding instead of 5.
 - 2026-11-14 S4: own car without passengers → "dolazi sam" (uses a slot, counts as served, no vehicle). Patient-driver may carry `walks` and `cane` patients (this defines "independently mobile" for Rule 5).
+- 2026-11-14 S5: accepted all architect defaults (decisions 1–12 in the S5 briefs): km only for hospital vehicles; trips shown as "N vožnji umjesto M" (own cars count as one trip each), no km comparison; timeline as bars on a shared hour axis plus expandable stop list; appointment = arrival + department duration; return = vehicle back at hospital; backend trims departure to just before first pickup; compare shows previous numbers only, kept in a "Prethodni plan" block while inputs change; note when inputs are identical, solver stays non-deterministic; `no_capacity` reworded, no new code.
+- 2026-11-14 S6: accepted all architect defaults (decisions 1–11 in the S6 briefs): OSM town/village nodes (mainland) as settlements, towns weighted 5x, ~250 m jitter; random mix constants as proposed; slider adds up to 50, "Ukloni sve pacijente" without confirm; no settlement name next to patient (maybe S7); three presets on the same 25 seeded patients ("Običan utorak", "Premalo vozila", "Premalo termina"); loading replaces patients without asking and does not auto-run.
 - 2026-11-14 Solver time limit raised from 5 s to 10 s (`SOLVER_TIME_LIMIT_S = 10`, frontend `TIMEOUT_MS = 30_000`).
 
 ## Deferred items
 
 - **S3:** appointments-per-hour capacity at the hospital (with verification); patients who arrive on one trip currently share one arrival time.
 - **S5:** vehicles may leave at 06:00 and wait before the first pickup (show or trim early departures on the timeline); the solver is time-bound and not deterministic, so the same scenario can give slightly different results (matters for compare); `no_capacity` lumps capacity shortage with heuristic misses.
+- **S7:** the random generator can create impossible combinations (e.g. `dijaliza` 240 min with afternoon window when the hospital closes at 15:00 → `no_time_slot`); "Običan utorak" therefore serves 23 of 25 (decide: keep, change seed, or make the generator avoid impossible combos); optional settlement name next to patient label; `tripsText` duplicates `plural`.
 - **S7:** some vehicle colours are close (two purples, two browns); the light green logo has low contrast on white.
 - **Hosting (open question in `CLAUDE.md`):** production run command instead of `fastapi dev`; rate-limit `/solve`; request body size limit; restrict the CARTO key to the production domain and set `VITE_CARTO_KEY` (and `VITE_API_URL`) at build time.

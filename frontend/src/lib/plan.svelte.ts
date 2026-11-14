@@ -1,6 +1,7 @@
 import { bolnica } from './data';
 import {
 	requestSolve,
+	buildSolveBody,
 	SolveError,
 	MAX_VEHICLES,
 	OPEN_HOUR_MIN,
@@ -12,6 +13,7 @@ import {
 	VEHICLE_CATALOGUE,
 	type ErrorKey,
 	type SolveResponse,
+	type Summary,
 	type VehicleIn
 } from './api';
 import type { Patient } from './patients.svelte';
@@ -39,6 +41,17 @@ export const plan: {
 	vehicles?: VehicleIn[];
 	errorKey?: ErrorKey;
 } = $state({ status: 'idle' });
+
+export type PlanSnapshot = {
+	summary: Summary;
+	travel_time_source: SolveResponse['travel_time_source'];
+	vehicleCount: number;
+	patientCount: number;
+	fingerprint: string;
+};
+
+/** In memory only. `last` is the latest successful run; `previous` is the one before it. */
+export const history: { last?: PlanSnapshot; previous?: PlanSnapshot } = $state({});
 
 export const hospitalCapacity = $state({
 	open_hour: 7,
@@ -114,6 +127,9 @@ export async function runPlan(patients: Patient[]) {
 	controller = mine;
 	plan.status = 'loading';
 	const sentVehicles = buildVehiclesPayload();
+	const fingerprint = JSON.stringify(
+		buildSolveBody({ ...bolnica, ...hospitalCapacity }, sentVehicles, patients)
+	);
 	try {
 		const result = await requestSolve(
 			{ ...bolnica, ...hospitalCapacity },
@@ -122,6 +138,14 @@ export async function runPlan(patients: Patient[]) {
 			mine.signal
 		);
 		if (controller !== mine) return;
+		history.previous = history.last;
+		history.last = {
+			summary: result.summary,
+			travel_time_source: result.travel_time_source,
+			vehicleCount: sentVehicles.length,
+			patientCount: patients.length,
+			fingerprint
+		};
 		plan.result = result;
 		plan.vehicles = sentVehicles;
 		plan.status = 'done';

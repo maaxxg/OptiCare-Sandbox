@@ -4,12 +4,12 @@ export const REASON_TEXT: Record<string, string> = {
 	no_wheelchair_vehicle: 'Nema vozila s mjestom za invalidska kolica.',
 	no_stretcher_vehicle: 'Nema vozila s mjestom za nosila.',
 	not_reachable: 'Predaleko za vožnju do bolnice u dopuštenom vremenu.',
-	no_capacity: 'Nema slobodnog mjesta u planu. Pokušajte dodati vozilo.',
+	no_capacity: 'Nema mjesta u planu s ovim vozilima i terminima. Pokušajte dodati vozilo ili termine.',
 	no_road: 'Na ovom mjestu nema ceste. Postavite pacijenta bliže cesti ili naselju.',
 	no_time_slot: 'Pregled ne stane u radno vrijeme bolnice u odabranom dijelu dana.',
 	no_slot: 'Nema slobodnog termina u bolnici u odabranom dijelu dana.'
 };
-export const REASON_FALLBACK = 'Nije uključen u plan.';
+export const REASON_FALLBACK = 'Nije u planu.';
 
 export const TRAVEL_SOURCE_TEXT: Record<SolveResponse['travel_time_source'], string> = {
 	road: 'Vrijeme vožnje izračunato je po stvarnim cestama.',
@@ -28,6 +28,14 @@ export const ERROR_TEXT: Record<ErrorKey, string> = {
 	failed: 'Plan nije moguće izračunati.'
 };
 
+export const randomText = {
+	label: 'Nasumični pacijenti',
+	add: (n: number) => `Dodaj ${n} ${plural(n, 'pacijenta', 'pacijenta', 'pacijenata')}`,
+	hint: 'Mjesta su stvarna naselja u Lici. Pacijenti su izmišljeni.',
+	removeAll: 'Ukloni sve pacijente',
+	empty: 'Kliknite na kartu unutar označenog područja ili dodajte nasumične pacijente.'
+};
+
 export const PATIENT_CAP_TEXT = 'Najviše 50 pacijenata u jednom scenariju.';
 
 /** Minutes since midnight to HH:MM. */
@@ -36,3 +44,58 @@ export function formatTime(minutes: number): string {
 	const m = Math.round(minutes % 60);
 	return `${h}:${String(m).padStart(2, '0')}`;
 }
+
+/** Croatian plural of "vožnja": 1 vožnja, 2-4 vožnje, 5+ vožnji (11-14 vožnji). */
+export function tripsText(n: number): string {
+	const mod10 = n % 10;
+	const mod100 = n % 100;
+	const word = mod10 === 1 && mod100 !== 11 ? 'vožnja' : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? 'vožnje' : 'vožnji';
+	return `${n} ${word}`;
+}
+
+/** Whole kilometres; "< 1 km" for a positive distance under 1 km. */
+export function kmText(distanceM: number): string {
+	if (distanceM > 0 && distanceM < 1000) return '< 1 km';
+	return `${Math.round(distanceM / 1000)} km`;
+}
+
+export const TIMELINE_HEADING = 'Raspored vozila';
+export const TIMELINE_BETWEEN_TRIPS = 'Vozilo između dvije vožnje';
+export const timelineText = {
+	vehicleRow: (n: number, label?: string) => (label ? `Vozilo ${n} — ${label}` : `Vozilo ${n}`),
+	driverRow: (label: string) => `${label} — vlastiti prijevoz`,
+	pickupTip: (label: string, t: string) => `${label} — ukrcaj ${t}`,
+	arrivalTip: (t: string) => `Dolazak u bolnicu ${t}`,
+	departHospital: (t: string) => `${t} polazak iz bolnice`,
+	departHome: (t: string, label: string) => `${t} polazak od kuće — ${label}`,
+	pickup: (t: string, label: string) => `${t} ukrcaj — ${label}`,
+	arrival: (t: string, label: string, dept: string, from: string, to: string) =>
+		`${t} dolazak u bolnicu — ${label} (${dept}, pregled ${from}–${to})`,
+	back: (t: string) => `${t} vozilo je ponovno u bolnici`
+};
+
+export function plural(n: number, one: string, few: string, many: string): string {
+	const mod10 = n % 10;
+	const mod100 = n % 100;
+	return mod10 === 1 && mod100 !== 11 ? one : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? few : many;
+}
+
+export const compareText = {
+	heading: 'Prethodni plan',
+	context: (patients: number, vehicles: number) =>
+		`Prethodni izračun: ${patients} ${plural(patients, 'pacijent', 'pacijenta', 'pacijenata')}, ${vehicles} ${plural(vehicles, 'vozilo', 'vozila', 'vozila')}.`,
+	servedBefore: (served: number, total: number) => `prije: ${served} od ${total}`,
+	kmBefore: (km: string, source?: SolveResponse['travel_time_source']) =>
+		`prije: ${km}${source === 'straight_line' ? ' (procjena zračnom linijom)' : source === 'road' ? ' (po stvarnim cestama)' : ''}`,
+	blockLine: (served: number, total: number, km: string, trips: number) =>
+		`${served} od ${total} u planu · ${km} · ${tripsText(trips)}`,
+	tripsBefore: (trips: number) => `prije: ${tripsText(trips)}`,
+	sameInput:
+		'Isti podaci kao u prethodnom izračunu. Moguće su male razlike jer se plan računa u ograničenom vremenu.'
+};
+
+export const presetText = {
+	heading: 'Gotovi scenariji',
+	line: (n: number, v: number, s: number) =>
+		`${n} ${plural(n, 'pacijent', 'pacijenta', 'pacijenata')} · ${v} ${plural(v, 'vozilo', 'vozila', 'vozila')} · ${s} ${plural(s, 'termin', 'termina', 'termina')} po satu`
+};

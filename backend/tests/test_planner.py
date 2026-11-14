@@ -595,3 +595,61 @@ def test_hospital_capacity_slots_1_with_50_patients(monkeypatch):
     assert all(count <= 1 for count in by_hour.values())
 
 
+
+
+def _stop(kind, pid=None):
+    return planner.Stop(kind=kind, patient_id=pid, lat=0, lon=0, time=0)
+
+
+def test_summarize_trips_and_km():
+    two_trip = planner.Route(
+        vehicle=1,
+        distance_m=30000,
+        stops=[
+            _stop("start"),
+            _stop("pickup", 1), _stop("pickup", 2), _stop("dropoff", 1), _stop("dropoff", 2),
+            _stop("pickup", 3), _stop("dropoff", 3),
+            _stop("end"),
+        ],
+    )
+    driver = planner.Route(
+        vehicle=2,
+        driver_patient_id=4,
+        distance_m=9000,
+        stops=[_stop("start"), _stop("pickup", 5), _stop("dropoff", 4), _stop("dropoff", 5), _stop("end")],
+    )
+    s = planner.summarize([two_trip, driver], served=5, total=6)
+    assert (s.trips, s.trips_one_per_patient, s.distance_m, s.served, s.total) == (3, 5, 30000, 5, 6)
+
+
+def test_solve_response_has_summary():
+    req = SolveRequest(
+        hospital=HospitalIn(lat=44.55, lon=15.37),
+        vehicles=[VehicleIn(type="kombi")],
+        patients=[
+            PatientIn(id=1, lat=44.6, lon=15.4, mobility="walks"),
+            PatientIn(id=2, lat=44.65, lon=15.3, mobility="walks"),
+        ],
+    )
+    res = planner.run(req, StraightLineTravel())
+    assert res.summary.served + len(res.unserved) == res.summary.total == 2
+    assert res.summary.distance_m == sum(r.distance_m for r in res.routes) > 0
+
+
+def test_trim_departures_moves_start_to_just_before_first_pickup():
+    dur = [[0, 600], [600, 0]]
+    plan = Plan(
+        routes=[
+            PlanRoute(
+                1,
+                [
+                    PlanStop("start", None, 6 * 3600),
+                    PlanStop("pickup", 1, 9 * 3600),
+                    PlanStop("dropoff", 1, 9 * 3600 + 1200),
+                    PlanStop("end", None, 9 * 3600 + 1200),
+                ],
+            )
+        ]
+    )
+    planner._trim_departures(plan, dur, {1: 1})
+    assert plan.routes[0].stops[0].time_s == 9 * 3600 - 600

@@ -1,0 +1,26 @@
+[
+	{
+		"key": "obican_utorak",
+		"name": "Običan utorak",
+		"description": "Uobičajen dan s vozilima za sve vrste pacijenata i s dovoljno termina.",
+		"hospital": { "open_hour": 7, "close_hour": 15, "slots_per_hour": 8 },
+		"fleet": { "kombi": 2, "kombi_wc": 1, "sanitet": 1 },
+		"patients": { "seed": 12345, "count": 25 }
+	},
+	{
+		"key": "premalo_vozila",
+		"name": "Premalo vozila",
+		"description": "Isti pacijenti, ali manje vozila, a nijedno nema mjesto za kolica ili nosila.",
+		"hospital": { "open_hour": 7, "close_hour": 15, "slots_per_hour": 8 },
+		"fleet": { "kombi": 1 },
+		"patients": { "seed": 12345, "count": 25 }
+	},
+	{
+		"key": "premalo_termina",
+		"name": "Premalo termina",
+		"description": "Isti pacijenti i vozila, ali bolnica ima malo termina po satu.",
+		"hospital": { "open_hour": 7, "close_hour": 15, "slots_per_hour": 2 },
+		"fleet": { "kombi": 2, "kombi_wc": 1, "sanitet": 1 },
+		"patients": { "seed": 12345, "count": 25 }
+	}
+]

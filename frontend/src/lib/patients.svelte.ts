@@ -1,4 +1,5 @@
 import { clearPlan } from './plan.svelte';
+import { randomPatientFields } from './random';
 import { MAX_PATIENTS, type DepartmentKey, type TimeWindow } from './api';
 
 export type Mobility = 'walks' | 'cane' | 'wheelchair' | 'stretcher';
@@ -38,15 +39,18 @@ export const patients: Patient[] = $state([]);
 /** Patient whose card should be open on the map (set from the list or after adding). */
 export const ui: { selectedId: number | null } = $state({ selectedId: null });
 
-let counter = 0; // only increases, so labels are never reused
+let counter = 0; // only increases between clears, so labels are not reused; clearPatients resets it
+
+function pushPatient(fields: Omit<Patient, 'id' | 'label' | 'day'>): Patient {
+	counter += 1;
+	patients.push({ id: counter, label: `Pacijent ${counter}`, day: 0, ...fields });
+	return patients[patients.length - 1];
+}
 
 export function addPatient(lat: number, lon: number): Patient | null {
 	if (patients.length >= MAX_PATIENTS) return null;
 	clearPlan();
-	counter += 1;
-	patients.push({
-		id: counter,
-		label: `Pacijent ${counter}`,
+	return pushPatient({
 		lat,
 		lon,
 		mobility: 'walks',
@@ -55,10 +59,24 @@ export function addPatient(lat: number, lon: number): Patient | null {
 		livesAlone: false,
 		ownCar: false,
 		takesOthers: false,
-		offeredSeats: 0,
-		day: 0
+		offeredSeats: 0
 	});
-	return patients[patients.length - 1];
+}
+
+/** Adds up to n random patients (never above the cap). Returns how many were added. */
+export function addRandomPatients(n: number, rng: () => number = Math.random): number {
+	const count = Math.max(0, Math.min(Math.trunc(n), MAX_PATIENTS - patients.length));
+	if (count === 0) return 0;
+	clearPlan();
+	for (let i = 0; i < count; i++) pushPatient(randomPatientFields(rng));
+	return count;
+}
+
+export function clearPatients() {
+	patients.splice(0, patients.length);
+	ui.selectedId = null;
+	counter = 0;
+	clearPlan();
 }
 
 export function setMobility(id: number, mobility: Mobility) {
