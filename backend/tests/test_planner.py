@@ -595,8 +595,6 @@ def test_hospital_capacity_slots_1_with_50_patients(monkeypatch):
     assert all(count <= 1 for count in by_hour.values())
 
 
-
-
 def _stop(kind, pid=None):
     return planner.Stop(kind=kind, patient_id=pid, lat=0, lon=0, time=0)
 
@@ -653,3 +651,22 @@ def test_trim_departures_moves_start_to_just_before_first_pickup():
     )
     planner._trim_departures(plan, dur, {1: 1})
     assert plan.routes[0].stops[0].time_s == 9 * 3600 - 600
+
+
+def test_depart_time_lies_between_arrival_and_next_stop():
+    payload = req(
+        [
+            {"id": 1, "lat": 44.71, "lon": 15.17, "mobility": "walks"},
+            {"id": 2, "lat": 44.62, "lon": 15.5, "mobility": "cane", "own_car": True, "takes_others": True, "offered_seats": 2},
+            {"id": 3, "lat": 44.6, "lon": 15.3, "mobility": "walks", "time_window": "afternoon"},
+            {"id": 4, "lat": 44.64, "lon": 15.45, "mobility": "walks", "lives_alone": True},
+        ],
+        vehicles=[{"type": "kombi"}],
+    )
+    body = client.post("/solve", json=payload).json()
+    assert body["routes"]
+    for route in body["routes"]:
+        stops = route["stops"]
+        assert stops[-1]["depart_time"] is None
+        for a, b in zip(stops, stops[1:]):
+            assert a["time"] <= a["depart_time"] <= b["time"]

@@ -1,5 +1,7 @@
-import { clearPlan } from './plan.svelte';
+import { clearPlan, hospitalCapacity } from './plan.svelte';
 import { randomPatientFields } from './random';
+import { naselja } from './data';
+import { haversineM } from './geo';
 import { MAX_PATIENTS, type DepartmentKey, type TimeWindow } from './api';
 
 export type Mobility = 'walks' | 'cane' | 'wheelchair' | 'stretcher';
@@ -7,6 +9,8 @@ export type Mobility = 'walks' | 'cane' | 'wheelchair' | 'stretcher';
 export type Patient = {
 	id: number;
 	label: string;
+	/** Nearest settlement; display only, never sent to the backend. */
+	place: string;
 	lat: number;
 	lon: number;
 	mobility: Mobility;
@@ -37,13 +41,27 @@ export const TIME_WINDOWS: { key: TimeWindow; label: string }[] = [
 export const patients: Patient[] = $state([]);
 
 /** Patient whose card should be open on the map (set from the list or after adding). */
-export const ui: { selectedId: number | null } = $state({ selectedId: null });
+export const ui: { selectedId: number | null; fromMap: boolean } = $state({ selectedId: null, fromMap: false });
 
 let counter = 0; // only increases between clears, so labels are not reused; clearPatients resets it
 
-function pushPatient(fields: Omit<Patient, 'id' | 'label' | 'day'>): Patient {
+function nearestSettlement(lat: number, lon: number): string {
+	let best = '';
+	let bestM = Infinity;
+	for (const n of naselja) {
+		const m = haversineM([lat, lon], [n.lat, n.lon]);
+		if (m < bestM) {
+			bestM = m;
+			best = n.name;
+		}
+	}
+	return best;
+}
+
+function pushPatient(fields: Omit<Patient, 'id' | 'label' | 'place' | 'day'>): Patient {
 	counter += 1;
-	patients.push({ id: counter, label: `Pacijent ${counter}`, day: 0, ...fields });
+	const place = nearestSettlement(fields.lat, fields.lon); // once, at creation
+	patients.push({ id: counter, label: `Pacijent ${counter}`, place, day: 0, ...fields });
 	return patients[patients.length - 1];
 }
 
@@ -64,11 +82,15 @@ export function addPatient(lat: number, lon: number): Patient | null {
 }
 
 /** Adds up to n random patients (never above the cap). Returns how many were added. */
-export function addRandomPatients(n: number, rng: () => number = Math.random): number {
+export function addRandomPatients(
+	n: number,
+	rng: () => number = Math.random,
+	hours: { open_hour: number; close_hour: number } = hospitalCapacity
+): number {
 	const count = Math.max(0, Math.min(Math.trunc(n), MAX_PATIENTS - patients.length));
 	if (count === 0) return 0;
 	clearPlan();
-	for (let i = 0; i < count; i++) pushPatient(randomPatientFields(rng));
+	for (let i = 0; i < count; i++) pushPatient(randomPatientFields(rng, hours));
 	return count;
 }
 

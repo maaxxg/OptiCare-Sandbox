@@ -47,10 +47,7 @@ export function formatTime(minutes: number): string {
 
 /** Croatian plural of "vožnja": 1 vožnja, 2-4 vožnje, 5+ vožnji (11-14 vožnji). */
 export function tripsText(n: number): string {
-	const mod10 = n % 10;
-	const mod100 = n % 100;
-	const word = mod10 === 1 && mod100 !== 11 ? 'vožnja' : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? 'vožnje' : 'vožnji';
-	return `${n} ${word}`;
+	return `${n} ${plural(n, 'vožnja', 'vožnje', 'vožnji')}`;
 }
 
 /** Whole kilometres; "< 1 km" for a positive distance under 1 km. */
@@ -60,6 +57,7 @@ export function kmText(distanceM: number): string {
 }
 
 export const TIMELINE_HEADING = 'Raspored vozila';
+export const PICKUP_ORDER_NOTE = 'Broj u kvadratiću na karti pokazuje redoslijed ukrcaja u tom vozilu.';
 export const TIMELINE_BETWEEN_TRIPS = 'Vozilo između dvije vožnje';
 export const timelineText = {
 	vehicleRow: (n: number, label?: string) => (label ? `Vozilo ${n} — ${label}` : `Vozilo ${n}`),
@@ -68,10 +66,25 @@ export const timelineText = {
 	arrivalTip: (t: string) => `Dolazak u bolnicu ${t}`,
 	departHospital: (t: string) => `${t} polazak iz bolnice`,
 	departHome: (t: string, label: string) => `${t} polazak od kuće — ${label}`,
-	pickup: (t: string, label: string) => `${t} ukrcaj — ${label}`,
+	pickup: (n: number, t: string, label: string) => `${t} ukrcaj (${n}.) — ${label}`,
 	arrival: (t: string, label: string, dept: string, from: string, to: string) =>
 		`${t} dolazak u bolnicu — ${label} (${dept}, pregled ${from}–${to})`,
 	back: (t: string) => `${t} vozilo je ponovno u bolnici`
+};
+
+export const playbackText = {
+	heading: 'Prikaz dana',
+	start: 'Pokreni prikaz dana',
+	pause: 'Pauziraj',
+	resume: 'Nastavi',
+	restart: 'Ispočetka',
+	speed: 'Brzina',
+	slow: 'Sporo',
+	normal: 'Normalno',
+	fast: 'Brzo',
+	clock: (t: string) => `Vrijeme: ${t}`,
+	atHospital: (arrived: number, total: number) => `Pacijenti u bolnici: ${arrived} od ${total}`,
+	slider: 'Vrijeme u prikazu dana'
 };
 
 export function plural(n: number, one: string, few: string, many: string): string {
@@ -98,4 +111,24 @@ export const presetText = {
 	heading: 'Gotovi scenariji',
 	line: (n: number, v: number, s: number) =>
 		`${n} ${plural(n, 'pacijent', 'pacijenta', 'pacijenata')} · ${v} ${plural(v, 'vozilo', 'vozila', 'vozila')} · ${s} ${plural(s, 'termin', 'termina', 'termina')} po satu`
+};
+
+export const introText =
+	'Postavite bolnicu i vozila, dodajte pacijente na karti i pokrenite izračun. AI planiranje svakom pacijentu dodjeljuje vozilo i termin te planira rute.';
+
+export const stepText = {
+	hospitalAndVehicles: '1. Bolnica i vozila',
+	patients: (n: number) => `2. Pacijenti (${n})`,
+	result: '3. Rezultat',
+	needVehicle: 'Odaberite barem jedno vozilo.',
+	needPatient: 'Dodajte barem jednog pacijenta.',
+	readyHint: 'Pritisnite „Izračunaj plan” za rute, raspored vozila i brojke.',
+	loadingHint: 'Izračun traje desetak sekundi.',
+	unservedHeading: (n: number) => `Nisu uključeni u plan (${n})`,
+	allServed: 'Svi su pacijenti u planu.'
+};
+
+export const errorPageText = {
+	heading: 'Došlo je do pogreške',
+	body: 'Osvježite stranicu i pokušajte ponovno.'
 };

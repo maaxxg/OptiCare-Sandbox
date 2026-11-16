@@ -20,15 +20,15 @@ import type { Patient } from './patients.svelte';
 
 export const VEHICLE_COLORS = [
 	'#6a3d9a',
-	'#7f4f24',
-	'#2b2d42',
 	'#0b7285',
-	'#5f6b00',
 	'#c2255c',
-	'#868e96',
-	'#5f3dc4',
-	'#a0522d',
-	'#087f5b'
+	'#7f4f24',
+	'#5f6b00',
+	'#2b2d42',
+	'#1864ab',
+	'#e8590c',
+	'#087f5b',
+	'#862e9c'
 ];
 
 export function vehicleColor(vehicle: number): string {

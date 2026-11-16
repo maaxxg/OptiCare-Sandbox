@@ -22,7 +22,7 @@ export function presetVehicleCount(p: Preset): number {
 /** Replaces hospital settings, vehicles and patients; keeps `history` for comparison. Does not solve. */
 export function loadPreset(p: Preset) {
 	clearPatients();
-	addRandomPatients(p.patients.count, mulberry32(p.patients.seed));
+	addRandomPatients(p.patients.count, mulberry32(p.patients.seed), p.hospital);
 	Object.assign(hospitalCapacity, p.hospital);
 	for (const vt of VEHICLE_CATALOGUE) fleet[vt.key] = p.fleet[vt.key] ?? 0;
 	clearPlan();

@@ -198,7 +198,7 @@ def run(request: SolveRequest, travel: TravelProvider | None = None) -> SolveRes
         log.error("plan failed verification: %s", violations)
         raise PlanVerificationFailed()
 
-    response = _to_response(request, plan, tm.source, road_points, dist)
+    response = _to_response(request, plan, tm.source, road_points, dist, dur)
     if tm.source == "road":
         _attach_geometries(response.routes, travel)
     return response
@@ -235,6 +235,7 @@ def _to_response(
     source: str,
     road_points: dict[int, Point] | None = None,
     dist: list[list[int]] | None = None,
+    dur: list[list[int]] | None = None,
 ) -> SolveResponse:
     h = request.hospital
     index = {p.id: i + 1 for i, p in enumerate(request.patients)}
@@ -271,6 +272,8 @@ def _to_response(
                     road_point=road_point,
                 )
             )
+        if dur is not None:
+            _set_depart_times(r, stops, index, dur)
         distance_m = _route_distance_m(r, index, dist) if dist is not None else 0
         routes.append(
             Route(vehicle=r.vehicle, driver_patient_id=r.driver_patient_id, stops=stops, distance_m=distance_m)
@@ -282,6 +285,21 @@ def _to_response(
     return SolveResponse(
         travel_time_source=source, routes=routes, served=served, unserved=unserved, summary=summary
     )
+
+
+def _set_depart_times(route, stops: list[Stop], index: dict[int, int], dur: list[list[int]]) -> None:
+    """When the vehicle leaves each stop: next arrival minus the solver's travel time,
+    never before it arrived. Lets a client tell waiting from driving. Same location rule as verify.py."""
+    start_loc = index[route.driver_patient_id] if route.driver_patient_id is not None else 0
+
+    def loc(s) -> int:
+        if s.kind == "start":
+            return start_loc
+        return index[s.patient_id] if s.kind == "pickup" else 0
+
+    for i in range(len(stops) - 1):
+        travel_min = _minutes(dur[loc(route.stops[i])][loc(route.stops[i + 1])])
+        stops[i].depart_time = max(stops[i].time, stops[i + 1].time - travel_min)
 
 
 def _route_distance_m(route, index: dict[int, int], dist: list[list[int]]) -> int:

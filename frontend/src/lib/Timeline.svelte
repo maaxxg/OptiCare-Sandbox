@@ -1,6 +1,9 @@
 <script lang="ts">
 	import type { Route } from './api';
 	import { DEPARTMENTS, VEHICLE_LABEL } from './api';
+	import VehicleIcon from './VehicleIcon.svelte';
+	import { routeIconType } from './vehicleIcon';
+	import { pickupOrder } from './routeGeometry';
 	import { patients } from './patients.svelte';
 	import { vehicleColor } from './plan.svelte';
 	import {
@@ -14,19 +17,25 @@
 		routes,
 		vehicles,
 		openHour,
-		closeHour
+		closeHour,
+		nowMinute = null
 	}: {
 		routes: Route[];
 		vehicles: { type: string }[] | undefined;
 		openHour: number;
 		closeHour: number;
+		nowMinute?: number | null;
 	} = $props();
 
 	const axisStart = $derived((openHour - 1) * 60);
 	const axisEnd = $derived(closeHour * 60);
 	const pct = (t: number) => ((t - axisStart) / (axisEnd - axisStart)) * 100;
+	const tickStep = $derived(closeHour - (openHour - 1) > 10 ? 3 : 2);
 	const ticks = $derived(
-		Array.from({ length: Math.floor((closeHour - (openHour - 1)) / 2) + 1 }, (_, i) => openHour - 1 + i * 2)
+		Array.from(
+			{ length: Math.floor((closeHour - (openHour - 1)) / tickStep) + 1 },
+			(_, i) => openHour - 1 + i * tickStep
+		)
 	);
 
 	const labelOf = (id: number | null) => patients.find((p) => p.id === id)?.label ?? '';
@@ -46,6 +55,7 @@
 						? T.driverRow(labelOf(driver))
 						: T.vehicleRow(r.vehicle, vType ? VEHICLE_LABEL[vType] : undefined);
 
+				const order = pickupOrder(r);
 				const markers: { t: number; kind: 'pickup' | 'arrival'; tip: string }[] = [];
 				const lines: string[] = [];
 				const segments: { from: number; to: number }[] = [];
@@ -60,7 +70,7 @@
 						lines.push(driver != null ? T.departHome(t, labelOf(driver)) : T.departHospital(t));
 					} else if (s.kind === 'pickup') {
 						if (driver == null || s.patient_id !== driver) {
-							lines.push(T.pickup(t, label));
+							lines.push(T.pickup(order.get(s.patient_id!) ?? 0, t, label));
 							markers.push({ t: s.time, kind: 'pickup', tip: T.pickupTip(label, t) });
 						}
 						if (prev === 'dropoff') {
@@ -85,7 +95,7 @@
 					prev = s.kind;
 				}
 				segments.push({ from: segFrom, to: r.stops[r.stops.length - 1].time });
-				return { r, driver, title, markers, lines, segments, gaps, color: vehicleColor(r.vehicle) };
+				return { r, driver, title, icon: routeIconType(r, vehicles), markers, lines, segments, gaps, color: vehicleColor(r.vehicle) };
 			})
 	);
 </script>
@@ -100,7 +110,13 @@
 		</div>
 		{#each rows as row (row.r.vehicle)}
 			<details>
-				<summary style:color={row.color}>{row.title}</summary>
+				<summary
+					><span class="sum"
+						><span style:color={row.color}><VehicleIcon type={row.icon} size={16} /></span
+						><span class="swatch" class:dashed={row.driver != null} style:--c={row.color}></span
+						>{row.title}</span
+					></summary
+				>
 				<ul class="stops">
 					{#each row.lines as line, i (i)}
 						<li>{line}</li>
@@ -132,6 +148,9 @@
 						style:background={row.color}
 					></div>
 				{/each}
+				{#if nowMinute != null}
+					<div class="now" style:left="{Math.min(100, Math.max(0, pct(nowMinute)))}%"></div>
+				{/if}
 				{#each row.markers as m, i (i)}
 					<span
 						class={m.kind}
@@ -168,8 +187,28 @@
 		font-size: 0.85rem;
 	}
 	summary {
+		display: list-item;
 		cursor: pointer;
 		font-weight: 600;
+		color: #222;
+	}
+	.sum {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		vertical-align: middle;
+	}
+	.swatch {
+		width: 1rem;
+		height: 0.3rem;
+		border-radius: 2px;
+		background: var(--c);
+	}
+	.swatch.dashed {
+		height: 0;
+		background: none;
+		border-top: 3px dashed var(--c);
+		border-radius: 0;
 	}
 	.stops {
 		margin: 0.25rem 0 0.25rem 1rem;
@@ -202,6 +241,15 @@
 	}
 	.gap {
 		opacity: 0.3;
+	}
+	.now {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		width: 2px;
+		margin-left: -1px;
+		background: #d62828;
+		pointer-events: none;
 	}
 	.pickup,
 	.arrival {

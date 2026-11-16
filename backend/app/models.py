@@ -99,6 +99,7 @@ class Stop(BaseModel):
     lat: float
     lon: float
     time: int
+    depart_time: int | None = None  # when the vehicle leaves this stop; None for the last stop
     road_point: tuple[float, float] | None = None
 
 

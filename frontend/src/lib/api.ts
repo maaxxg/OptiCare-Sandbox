@@ -51,6 +51,8 @@ export type Stop = {
 	lat: number;
 	lon: number;
 	time: number;
+	/** When the vehicle leaves this stop (null for the last stop). */
+	depart_time?: number | null;
 	road_point?: [number, number] | null;
 };
 export type Route = {

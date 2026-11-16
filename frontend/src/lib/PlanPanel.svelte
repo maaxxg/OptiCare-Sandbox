@@ -1,6 +1,11 @@
 <script lang="ts">
 	import PatientList from './PatientList.svelte';
 	import Timeline from './Timeline.svelte';
+	import PlaybackControls from './PlaybackControls.svelte';
+	import { playback } from './playback.svelte';
+	import PatientBadge from './PatientBadge.svelte';
+	import VehicleIcon from './VehicleIcon.svelte';
+	import { routeIconType } from './vehicleIcon';
 	import { presets, presetVehicleCount, loadPreset } from './scenarios';
 	import { patients, ui, MOBILITY } from './patients.svelte';
 	import {
@@ -29,6 +34,7 @@
 	} from './api';
 	import {
 		ERROR_TEXT,
+		stepText,
 		MISSING_GEOMETRY_TEXT,
 		REASON_TEXT,
 		REASON_FALLBACK,
@@ -36,7 +42,8 @@
 		tripsText,
 		kmText,
 		compareText,
-		presetText
+		presetText,
+		PICKUP_ORDER_NOTE
 	} from './texts';
 
 	const openHours = Array.from(
@@ -48,13 +55,23 @@
 		(_, i) => CLOSE_HOUR_MIN + i
 	);
 
+	let resultHeading: HTMLElement | undefined = $state();
+	let lastStatus = plan.status;
+	$effect(() => {
+		const status = plan.status;
+		if (status === 'done' && lastStatus !== 'done') {
+			resultHeading?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+		}
+		lastStatus = status;
+	});
+
 	const total = $derived(totalVehicles());
 	const unserved = $derived(
 		(plan.result?.unserved ?? []).map((u) => {
 			const p = patients.find((p) => p.id === u.patient_id);
 			return {
 				id: u.patient_id,
-				label: p?.label ?? '',
+				label: p ? `${p.label} · ${p.place}` : '',
 				color: p ? MOBILITY[p.mobility].color : '#999',
 				text: REASON_TEXT[u.reason] ?? REASON_FALLBACK
 			};
@@ -100,7 +117,8 @@
 </section>
 
 <section>
-	<h2>Bolnica</h2>
+	<h2>{stepText.hospitalAndVehicles}</h2>
+	<h3 class="first">Bolnica</h3>
 	<div class="hospital-fields">
 		<div class="field-row">
 			<span class="field-label">Radno vrijeme</span>
@@ -152,15 +170,13 @@
 			</div>
 		</div>
 	</div>
-</section>
 
-<section>
-	<h2>Vozila ({total} od {MAX_VEHICLES})</h2>
+	<h3>Vozila ({total} od {MAX_VEHICLES})</h3>
 	<div class="vehicle-list">
 		{#each VEHICLE_CATALOGUE as vt (vt.key)}
 			{@const count = fleet[vt.key] ?? 0}
 			<div class="vehicle-row">
-				<span class="vehicle-label">{vt.label}</span>
+				<span class="vehicle-label"><VehicleIcon type={vt.key} size={20} />{vt.label}</span>
 				<div class="stepper">
 					<button
 						type="button"
@@ -184,6 +200,7 @@
 <PatientList />
 
 <section class="run">
+	<h2 bind:this={resultHeading}>{stepText.result}</h2>
 	<button
 		type="button"
 		class="primary"
@@ -197,7 +214,13 @@
 		{/if}
 	</button>
 	{#if plan.status === 'loading'}
-		<p class="hint" role="status">Izračun traje nekoliko sekundi.</p>
+		<p class="hint" role="status">{stepText.loadingHint}</p>
+	{:else}
+		{#if total === 0}<p class="hint">{stepText.needVehicle}</p>{/if}
+		{#if patients.length === 0}<p class="hint">{stepText.needPatient}</p>{/if}
+		{#if total > 0 && patients.length > 0 && plan.status === 'idle' && !history.last}
+			<p class="hint">{stepText.readyHint}</p>
+		{/if}
 	{/if}
 	{#if plan.status === 'error' && plan.errorKey}
 		<p class="error" role="alert">{ERROR_TEXT[plan.errorKey]}</p>
@@ -237,23 +260,38 @@
 			{/if}
 		{/if}
 		{#if sum}
-		<div class="tiles">
-			<div class="tile">
-				<strong>{sum.served} od {sum.total}</strong>
-				<span>pacijenti u planu</span>
-				{#if prev}<span class="before">{compareText.servedBefore(prev.summary.served, prev.summary.total)}</span>{/if}
+			<div class="tiles">
+				<div class="tile">
+					<strong>{sum.served} od {sum.total}</strong>
+					<span>pacijenti u planu</span>
+					{#if prev}<span class="before">{compareText.servedBefore(prev.summary.served, prev.summary.total)}</span>{/if}
+				</div>
+				<div class="tile">
+					<strong>{estimate && sum.distance_m >= 1000 ? '≈ ' : ''}{kmText(sum.distance_m)}</strong>
+					<span>{estimate ? 'procjena zračnom linijom, vozila bolnice' : 'prijeđeno vozilima bolnice'}</span>
+					{#if prev}<span class="before">{compareText.kmBefore(kmText(prev.summary.distance_m), prevSource)}</span>{/if}
+				</div>
+				<div class="tile">
+					<strong>{tripsText(sum.trips)}</strong>
+					<span>umjesto {sum.trips_one_per_patient} da je svaki pacijent putovao zasebno</span>
+					{#if prev}<span class="before">{compareText.tripsBefore(prev.summary.trips)}</span>{/if}
+				</div>
 			</div>
-			<div class="tile">
-				<strong>{estimate && sum.distance_m >= 1000 ? '≈ ' : ''}{kmText(sum.distance_m)}</strong>
-				<span>{estimate ? 'procjena zračnom linijom, vozila bolnice' : 'prijeđeno vozilima bolnice'}</span>
-				{#if prev}<span class="before">{compareText.kmBefore(kmText(prev.summary.distance_m), prevSource)}</span>{/if}
-			</div>
-			<div class="tile">
-				<strong>{tripsText(sum.trips)}</strong>
-				<span>umjesto {sum.trips_one_per_patient} da je svaki pacijent putovao zasebno</span>
-				{#if prev}<span class="before">{compareText.tripsBefore(prev.summary.trips)}</span>{/if}
-			</div>
-		</div>
+		{/if}
+		{#if unserved.length > 0}
+			<h3>{stepText.unservedHeading(unserved.length)}</h3>
+			<ul class="unserved">
+				{#each unserved as u (u.id)}
+					<li>
+						<button type="button" onclick={() => (ui.selectedId = u.id)}>
+							<span class="name"><PatientBadge id={u.id} color={u.color} selected={ui.selectedId === u.id} /><strong>{u.label}</strong></span>
+							<span>{u.text}</span>
+						</button>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="all-served">{stepText.allServed}</p>
 		{/if}
 		{#if usedRoutes.length > 0}
 			<ul class="legend">
@@ -263,38 +301,29 @@
 							patients.find((p) => p.id === r.driver_patient_id)?.label ?? ''}
 						<li>
 							<span class="swatch dashed" style:border-color={vehicleColor(r.vehicle)}></span>
-							{driverLabel} — vlastiti prijevoz
+							<span style:color={vehicleColor(r.vehicle)}><VehicleIcon type="car" size={16} /></span>{driverLabel} — vlastiti prijevoz
 						</li>
 					{:else}
 						{@const vType = plan.vehicles?.[r.vehicle - 1]?.type}
 						{@const vLabel = vType ? VEHICLE_LABEL[vType] : undefined}
 						<li>
 							<span class="swatch" style:background={vehicleColor(r.vehicle)}></span>
+							<span style:color={vehicleColor(r.vehicle)}><VehicleIcon type={routeIconType(r, plan.vehicles)} size={16} /></span>
 							Vozilo {r.vehicle}{#if vLabel} — {vLabel}{/if}
 						</li>
 					{/if}
 				{/each}
 			</ul>
+			<p class="note">{PICKUP_ORDER_NOTE}</p>
 		{/if}
+		<PlaybackControls />
 		<Timeline
 			routes={usedRoutes}
 			vehicles={plan.vehicles}
 			openHour={hospitalCapacity.open_hour}
 			closeHour={hospitalCapacity.close_hour}
+			nowMinute={playback.active ? playback.t : null}
 		/>
-		{#if unserved.length > 0}
-			<h3>Nisu uključeni u plan ({unserved.length})</h3>
-			<ul class="unserved">
-				{#each unserved as u (u.id)}
-					<li>
-						<button type="button" onclick={() => (ui.selectedId = u.id)}>
-							<span class="name"><span class="dot" style:background={u.color}></span><strong>{u.label}</strong></span>
-							<span>{u.text}</span>
-						</button>
-					</li>
-				{/each}
-			</ul>
-		{/if}
 	</section>
 {/if}
 
@@ -305,6 +334,11 @@
 	}
 	h2.first {
 		margin-top: 0;
+	}
+	.all-served {
+		margin: 0.5rem 0 0.75rem;
+		font-size: 0.9rem;
+		font-weight: 600;
 	}
 	.presets {
 		display: flex;
@@ -325,7 +359,7 @@
 		cursor: pointer;
 	}
 	.preset:hover:not(:disabled) {
-		border-color: #6a3d9a;
+		border-color: #1d4e89;
 	}
 	.preset:disabled {
 		cursor: not-allowed;
@@ -387,6 +421,10 @@
 		gap: 0.5rem;
 	}
 	.vehicle-label {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		color: #444;
 		font-size: 0.9rem;
 	}
 	.stepper {
@@ -415,7 +453,15 @@
 		margin: 0;
 	}
 	.run {
-		margin-top: 1rem;
+		margin-top: 1.5rem;
+		padding-top: 0.25rem;
+		border-top: 1px solid #e3e5e8;
+	}
+	.run h2 {
+		margin-top: 0.9rem;
+	}
+	h3.first {
+		margin-top: 0;
 	}
 	.run .hint {
 		margin-top: 0.4rem;
@@ -484,6 +530,7 @@
 		flex-wrap: wrap;
 		gap: 0.25rem 0.9rem;
 		font-size: 0.85rem;
+		color: #222;
 	}
 	.legend li {
 		display: flex;
@@ -563,15 +610,15 @@
 		cursor: pointer;
 	}
 	.name {
+		min-width: 0;
 		display: flex;
 		align-items: center;
 		gap: 0.4rem;
 	}
-	.dot {
-		width: 0.7rem;
-		height: 0.7rem;
-		border-radius: 50%;
-		flex: none;
+	.name strong {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.unserved span {
 		color: #555;

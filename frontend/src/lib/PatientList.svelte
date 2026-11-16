@@ -8,9 +8,11 @@
 		addRandomPatients,
 		clearPatients
 	} from './patients.svelte';
+	import PatientCard from './PatientCard.svelte';
+	import PatientBadge from './PatientBadge.svelte';
 	import { plan, vehicleColor } from './plan.svelte';
 	import { MAX_PATIENTS } from './api';
-	import { formatTime, randomText, PATIENT_CAP_TEXT } from './texts';
+	import { formatTime, randomText, stepText, PATIENT_CAP_TEXT } from './texts';
 
 	let wanted = $state(10);
 	const room = $derived(MAX_PATIENTS - patients.length);
@@ -20,10 +22,34 @@
 	const servedById = $derived(
 		new Map((plan.status === 'done' ? (plan.result?.served ?? []) : []).map((s) => [s.patient_id, s]))
 	);
+
+	let cardBox: HTMLDivElement | undefined = $state();
+	$effect(() => {
+		if (ui.selectedId === null || !cardBox) return;
+		// On a phone, a tap on the map must not move the page (the visitor may keep adding patients).
+		const skip = ui.fromMap && window.matchMedia('(max-width: 760px)').matches;
+		ui.fromMap = false;
+		if (!skip) cardBox.scrollIntoView({ block: 'nearest' });
+	});
+
+	function onKeydown(e: KeyboardEvent) {
+		if (e.key !== 'Escape' || ui.selectedId === null) return;
+		if ((e.target as HTMLElement | null)?.tagName === 'SELECT') return;
+		ui.selectedId = null;
+	}
 </script>
 
+<svelte:window onkeydown={onKeydown} />
+
 <section>
-	<h2>Pacijenti ({patients.length})</h2>
+	<h2>{stepText.patients(patients.length)}</h2>
+
+	{#if ui.selectedId !== null}
+		<div class="card-box" bind:this={cardBox}>
+			<PatientCard id={ui.selectedId} />
+			<button type="button" class="close" onclick={() => (ui.selectedId = null)}>Zatvori</button>
+		</div>
+	{/if}
 
 	<div class="random">
 		<label for="random-count">{randomText.label}: <strong>{amount}</strong></label>
@@ -59,12 +85,12 @@
 	{#if patients.length === 0}
 		<p class="empty">{randomText.empty}</p>
 	{:else}
-		<ul class="list">
+		<ul class="list scroll">
 			{#each patients as p (p.id)}
-				<li>
+				<li class:selected={ui.selectedId === p.id}>
 					<button type="button" class="row" onclick={() => (ui.selectedId = p.id)}>
-						<span class="dot" style:background={MOBILITY[p.mobility].color}></span>
-						<span class="name">{p.label}</span>
+						<PatientBadge id={p.id} color={MOBILITY[p.mobility].color} selected={ui.selectedId === p.id} />
+						<span class="name">{p.label} · {p.place}</span>
 						<span class="mob">{MOBILITY[p.mobility].label}</span>
 						{#if servedById.get(p.id)}
 							{@const s = servedById.get(p.id)!}
@@ -87,9 +113,14 @@
 </section>
 
 <style>
+	section {
+		margin-top: 1.5rem;
+		padding-top: 0.25rem;
+		border-top: 1px solid #e3e5e8;
+	}
 	h2 {
 		font-size: 1rem;
-		margin: 1.25rem 0 0.5rem;
+		margin: 0.9rem 0 0.5rem;
 	}
 	ul {
 		list-style: none;
@@ -138,9 +169,28 @@
 		height: 0.8rem;
 		border-radius: 50%;
 	}
+	.card-box {
+		padding: 0.6rem 0.7rem;
+		margin-bottom: 0.9rem;
+		border: 1px solid #1d4e89;
+		border-radius: 6px;
+		background: #fff;
+	}
+	.close {
+		font: inherit;
+		cursor: pointer;
+		margin-top: 0.4rem;
+	}
+	.list li.selected {
+		background: #eef4fb;
+	}
 	.empty {
 		color: #555;
 		font-size: 0.9rem;
+	}
+	.scroll {
+		max-height: 40vh;
+		overflow-y: auto;
 	}
 	.list li {
 		display: flex;
@@ -163,7 +213,10 @@
 		cursor: pointer;
 	}
 	.name {
-		flex: none;
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.mob {
@@ -176,7 +229,7 @@
 	}
 	.trip {
 		flex: 0 0 100%;
-		padding-left: 1.3rem;
+		padding-left: 2rem;
 		box-sizing: border-box;
 		display: flex;
 		align-items: center;

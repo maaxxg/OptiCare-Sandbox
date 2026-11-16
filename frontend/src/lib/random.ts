@@ -1,6 +1,6 @@
 import { naselja, granica } from './data';
 import { isInside } from './geo';
-import type { DepartmentKey, TimeWindow } from './api';
+import { DEPARTMENTS, type DepartmentKey, type TimeWindow } from './api';
 import type { Mobility, Patient } from './patients.svelte';
 
 // Tunable mix (shares are relative weights).
@@ -23,6 +23,8 @@ const TIME_WINDOW_MIX: [TimeWindow, number][] = [
 	['morning', 25],
 	['afternoon', 15]
 ];
+const NOON_MIN = 12 * 60; // same noon as backend config.NOON_HOUR
+const MIN_ARRIVAL_SLACK_MIN = 60;
 const LIVES_ALONE_SHARE = 0.3;
 const OWN_CAR_SHARE = 0.15; // only walks / cane
 const TAKES_OTHERS_SHARE = 0.5; // of those with a car
@@ -32,7 +34,7 @@ const VILLAGE_WEIGHT = 1;
 const JITTER_M = 250;
 const JITTER_TRIES = 5;
 
-export type RandomFields = Omit<Patient, 'id' | 'label' | 'day'>;
+export type RandomFields = Omit<Patient, 'id' | 'label' | 'place' | 'day'>;
 
 /** Small seeded PRNG returning values in [0, 1). */
 export function mulberry32(seed: number): () => number {
@@ -75,11 +77,31 @@ function randomLocation(rng: () => number): { lat: number; lon: number } {
 	return { lat: s.lat, lon: s.lon };
 }
 
-export function randomPatientFields(rng: () => number): RandomFields {
+export type HospitalHours = { open_hour: number; close_hour: number };
+
+/** Arrival window in minutes; mirrors backend `patient_window`. */
+function arrivalSlackMin(department: DepartmentKey, tw: TimeWindow, h: HospitalHours): number {
+	const duration = DEPARTMENTS.find((d) => d.key === department)?.durationMin ?? 30;
+	const earliest = tw === 'afternoon' ? NOON_MIN : h.open_hour * 60;
+	const latest = Math.min(h.close_hour * 60 - duration, tw === 'morning' ? NOON_MIN : h.close_hour * 60);
+	return latest - earliest;
+}
+
+const fits = (d: DepartmentKey, tw: TimeWindow, h: HospitalHours) =>
+	arrivalSlackMin(d, tw, h) >= MIN_ARRIVAL_SLACK_MIN;
+
+export function randomPatientFields(rng: () => number, hours: HospitalHours): RandomFields {
 	const { lat, lon } = randomLocation(rng);
 	const mobility = pick(MOBILITY_MIX, rng);
-	const department = pick(DEPARTMENT_MIX, rng);
-	const timeWindow = pick(TIME_WINDOW_MIX, rng);
+	let department = pick(DEPARTMENT_MIX, rng);
+	let timeWindow = pick(TIME_WINDOW_MIX, rng);
+	if (!fits(department, timeWindow, hours)) {
+		timeWindow = 'any';
+		if (!fits(department, timeWindow, hours)) {
+			const ok = DEPARTMENT_MIX.filter(([d]) => fits(d, 'any', hours));
+			department = ok.length ? pick(ok, rng) : 'interna';
+		}
+	}
 	const livesAlone = rng() < LIVES_ALONE_SHARE;
 	const independent = mobility === 'walks' || mobility === 'cane';
 	const ownCar = independent && rng() < OWN_CAR_SHARE;

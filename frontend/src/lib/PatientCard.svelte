@@ -25,7 +25,7 @@
 
 {#if patient}
 	<div class="card">
-		<strong>{patient.label}</strong>
+		<strong>{patient.label} · {patient.place}</strong>
 		<fieldset>
 			<legend>Pokretljivost</legend>
 			{#each MOBILITY_ORDER as m (m)}
