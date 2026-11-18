@@ -40,7 +40,7 @@ Two things MUST be in Croatian. Everything else may be in English.
 - **Geodata:** static GeoJSON files for the county border and settlements, shipped with the frontend.
 - **No database, no login, no GPU.**
 
-The frontend package manager is npm; the Python package manager is `uv`. The host is not decided yet.
+The frontend package manager is npm; the Python package manager is `uv`. Host: Google Cloud Run (free tier), one container where FastAPI serves the built frontend and the API under `/api`.
 
 ## Repository layout (target)
 
@@ -68,6 +68,12 @@ Backend (run from `backend/`; prerequisite: `brew install uv`):
 - Setup (optional): copy `backend/.env.example` to `backend/.env` and set `ORS_API_KEY` (without it, the sandbox uses straight-line estimates).
 - `uv run fastapi dev app/main.py` starts the API on port 8000 (`GET /health`, `POST /solve`).
 - `uv run pytest` runs the tests.
+
+Hosting (Google Cloud Run, from the repo root):
+
+- `Dockerfile` builds the frontend, then runs `uvicorn` on `$PORT` (8080) with `STATIC_DIR` set, so the page and `/api/*` share one origin.
+- `./deploy.sh` builds the image with Cloud Build (`cloudbuild.yaml`, `VITE_CARTO_KEY` from `frontend/.env` as a build arg) and deploys it to Cloud Run in `europe-west1` (2 vCPU, 1 GiB, 0–1 instances, `ORS_API_KEY` from `backend/.env` as an env var). Prerequisites: `gcloud` logged in, a project with billing.
+- Limits in the image: `SOLVE_RATE_PER_MIN=6` per IP (429), `MAX_CONCURRENT_SOLVES=2` (503 after a 15 s wait), request body ≤ 100 kB (413). Rate limiting is off by default in dev and tests.
 
 ## The screen
 
@@ -143,8 +149,7 @@ Current status, user decisions and deferred items are tracked in `misc/coding-te
 ## Open questions
 
 - OpenRouteService free-tier limits: decided. Matrix V2 allows 3 500 pairs per request, 40 requests/min, and 500 requests/day, which is why the patient cap stays at 50 (51 points = 2 601 pairs). Directions GeoJSON is also used to draw routes along roads (up to 10 calls per solve; documented limits 40 requests/min, 2 000 requests/day, max 50 waypoints per request). The user confirmed these limits are acceptable because the public sandbox is hosted for one day (the hackathon), so the daily quota is enough.
-- Hosting provider for the backend and the static frontend.
-  When hosting is decided, also: replace `fastapi dev` with a production run command; rate-limit `/solve` (each call uses up to 10 s of CPU); set a request body size limit; restrict the CARTO key to the production domain and set `VITE_CARTO_KEY` at build time.
+- Hosting: decided (2026-11-18), Google Cloud Run, see Commands (Hugging Face Docker Spaces are no longer free). Still to do by the user: restrict the CARTO key to the Cloud Run domain.
 - County border: decided. Source is OpenStreetMap (ODbL), relation 226465 clipped to land, stored in `data/lika-granica.geojson` (see `data/README.md`). Mainland only: islands (including the Novalja part of Pag) are excluded by the user's decision.
 - Hospital location: decided. Opća bolnica Gospić from OSM (way 1266766673) in `data/bolnica.json`, confirmed by the user on the map (2026-11-14).
 - Whether vehicles should start from the five sanitetski bases (Gospić, Otočac, Senj, Korenica, Novalja) instead of the hospital.

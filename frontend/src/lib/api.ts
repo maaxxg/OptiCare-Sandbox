@@ -79,7 +79,7 @@ export type SolveResponse = {
 	summary: Summary;
 };
 
-export type ErrorKey = 'unavailable' | 'timeout' | 'invalid' | 'verification' | 'failed';
+export type ErrorKey = 'unavailable' | 'timeout' | 'invalid' | 'verification' | 'failed' | 'rate_limited';
 
 export class SolveError extends Error {
 	constructor(public key: ErrorKey) {
@@ -193,7 +193,8 @@ export async function requestSolve(
 
 	// A dev proxy or gateway answers 502/503/504 when the backend is not running.
 	if (res.status === 502 || res.status === 503 || res.status === 504) throw new SolveError('unavailable');
-	if (res.status === 422) throw new SolveError('invalid');
+	if (res.status === 429) throw new SolveError('rate_limited');
+	if (res.status === 422 || res.status === 413) throw new SolveError('invalid');
 	if (res.status === 500) {
 		const detail = await res.json().then((j) => j?.detail).catch(() => null);
 		if (detail === 'plan_verification_failed') throw new SolveError('verification');

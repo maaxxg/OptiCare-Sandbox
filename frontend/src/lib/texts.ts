@@ -25,7 +25,8 @@ export const ERROR_TEXT: Record<ErrorKey, string> = {
 	timeout: 'Izračun traje predugo. Pokušajte ponovno ili s manje pacijenata.',
 	invalid: 'Podaci za izračun nisu ispravni. Provjerite pacijente i pokušajte ponovno.',
 	verification: 'Plan nije prošao provjeru pa se ne prikazuje.',
-	failed: 'Plan nije moguće izračunati.'
+	failed: 'Plan nije moguće izračunati.',
+	rate_limited: 'Previše izračuna u kratkom vremenu. Pričekajte minutu pa pokušajte ponovno.'
 };
 
 export const randomText = {

@@ -1,0 +1,9 @@
+# Build the image with the CARTO key baked into the frontend and push it.
+# gcloud builds submit --config cloudbuild.yaml --substitutions=_VITE_CARTO_KEY=...,_IMAGE=...
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "--build-arg", "VITE_CARTO_KEY=${_VITE_CARTO_KEY}", "-t", "${_IMAGE}", "."]
+images: ["${_IMAGE}"]
+substitutions:
+  _VITE_CARTO_KEY: ""
+  _IMAGE: ""

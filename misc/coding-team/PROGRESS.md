@@ -2,7 +2,7 @@
 
 Status of the build order from `CLAUDE.md`, the user's decisions, and items deferred to later steps. Update this file whenever a task is approved or a decision is made.
 
-Last updated: 2026-11-14
+Last updated: 2026-11-18
 
 ## Build order status
 
@@ -61,6 +61,7 @@ S5 progress: 001 (headline numbers, unserved list, `no_capacity` reworded) appro
 - 2026-11-14 S5: accepted all architect defaults (decisions 1–12 in the S5 briefs): km only for hospital vehicles; trips shown as "N vožnji umjesto M" (own cars count as one trip each), no km comparison; timeline as bars on a shared hour axis plus expandable stop list; appointment = arrival + department duration; return = vehicle back at hospital; backend trims departure to just before first pickup; compare shows previous numbers only, kept in a "Prethodni plan" block while inputs change; note when inputs are identical, solver stays non-deterministic; `no_capacity` reworded, no new code.
 - 2026-11-14 S6: accepted all architect defaults (decisions 1–11 in the S6 briefs): OSM town/village nodes (mainland) as settlements, towns weighted 5x, ~250 m jitter; random mix constants as proposed; slider adds up to 50, "Ukloni sve pacijente" without confirm; no settlement name next to patient (maybe S7); three presets on the same 25 seeded patients ("Običan utorak", "Premalo vozila", "Premalo termina"); loading replaces patients without asking and does not auto-run.
 - 2026-11-14 S7: user asked for patient labels on map markers, patient card in the sidebar instead of a popup, vehicle icons, visible pickup order, and a "play the day" animation with an accelerated clock. Accepted all architect defaults (decisions 1–18 in the S7 briefs), including the small backend addition `depart_time` per stop, Lucide icon paths (no package), darker logo `#3f7a38`, new palette, phone layout below 760 px, settlement name as optional 008.
+- 2026-11-18 Hosting: Google Cloud Run (free tier; first choice Hugging Face Spaces dropped because Docker Spaces now need PRO). `deploy.sh` + `cloudbuild.yaml`. One image: FastAPI serves the built frontend and `/api`; uvicorn production command; per-IP rate limit 6/min on `/solve`, 2 concurrent solves, 100 kB body limit; new Croatian error text for 429. Done directly in the main session (no brief). Deployed 2026-11-18 to https://opticare-sandbox-699822177477.europe-west1.run.app (project `opticare-515117`); no `ORS_API_KEY` yet, so straight-line estimates.
 - 2026-11-14 Solver time limit raised from 5 s to 10 s (`SOLVER_TIME_LIMIT_S = 10`, frontend `TIMEOUT_MS = 30_000`).
 
 ## Deferred items
@@ -69,4 +70,4 @@ S5 progress: 001 (headline numbers, unserved list, `no_capacity` reworded) appro
 - **S5:** vehicles may leave at 06:00 and wait before the first pickup (show or trim early departures on the timeline); the solver is time-bound and not deterministic, so the same scenario can give slightly different results (matters for compare); `no_capacity` lumps capacity shortage with heuristic misses.
 - **S7:** the random generator can create impossible combinations (e.g. `dijaliza` 240 min with afternoon window when the hospital closes at 15:00 → `no_time_slot`); "Običan utorak" therefore serves 23 of 25 (default taken when the user said "kreni dalje": make the generator avoid impossible combos); optional settlement name next to patient label; `tripsText` duplicates `plural`.
 - **S7:** some vehicle colours are close (two purples, two browns); the light green logo has low contrast on white.
-- **Hosting (open question in `CLAUDE.md`):** production run command instead of `fastapi dev`; rate-limit `/solve`; request body size limit; restrict the CARTO key to the production domain and set `VITE_CARTO_KEY` (and `VITE_API_URL`) at build time.
+- **Hosting:** done in code (see `Dockerfile`). Deployed. Remaining: add `ORS_API_KEY` (backend/.env, then `./deploy.sh`), restrict the CARTO key to the Cloud Run domain, set a billing budget alert.

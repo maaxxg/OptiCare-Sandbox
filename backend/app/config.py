@@ -20,6 +20,13 @@ OFFROAD_ASSISTED_MAX_M = 350
 OFFROAD_SPEED_KMH = 15
 TRAVEL_CACHE_SIZE = 128
 
+# Hosting. All off or generous by default so dev and tests are unaffected.
+STATIC_DIR = os.environ.get("STATIC_DIR", "").strip()
+SOLVE_RATE_PER_MIN = int(os.environ.get("SOLVE_RATE_PER_MIN", "0"))
+MAX_CONCURRENT_SOLVES = int(os.environ.get("MAX_CONCURRENT_SOLVES", "4"))
+SOLVE_QUEUE_WAIT_S = 15
+MAX_BODY_BYTES = 100_000
+
 MAX_PATIENTS = 50
 MAX_VEHICLES = 10
 VEHICLE_SEATS = 8
