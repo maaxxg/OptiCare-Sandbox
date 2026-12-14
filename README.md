@@ -226,9 +226,3 @@ This is a sandbox for a hackathon, not a dispatch system. Some things are delibe
 - **Patients only travel to the hospital.** The return trip home is not planned.
 - **The solver is time-limited and not deterministic**, so running the same scenario twice can give slightly different plans. The page notes this when you compare identical inputs.
 - **OpenRouteService free-tier limits** (500 matrix requests a day) are fine for a one-day public demo, not for sustained traffic.
-
----
-
-## How it was built
-
-One person built this, with Claude Code and a small team of subagents (architect, developer, code reviewer and a Croatian copy checker) defined in `.claude/agents/`. The work went in eight planned steps, from "a map with a border" to "visual polish", and each step had to work end to end before the next one started. The task briefs for every step are in `misc/coding-team/`, and `misc/coding-team/PROGRESS.md` records the decisions made along the way. [`CLAUDE.md`](CLAUDE.md) is the project spec.
